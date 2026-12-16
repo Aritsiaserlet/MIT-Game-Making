@@ -1,0 +1,11 @@
+/** Inline SVG icons (no external assets). */
+export const ICONS = {
+  leaf: `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 27C5 13 13 5 28 4c0 15-8 23-21 23z" fill="#6cc04a" stroke="#3f7d2a" stroke-width="2"/><path d="M7 25C12 18 17 13 24 8" stroke="#3f7d2a" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+  caterpillar: `<svg viewBox="0 0 48 32" aria-hidden="true"><g stroke="#3f7d2a" stroke-width="1.5"><circle cx="8" cy="20" r="6" fill="#7fd34e"/><circle cx="17" cy="18" r="6.5" fill="#b6ec74"/><circle cx="26" cy="20" r="7" fill="#7fd34e"/><circle cx="37" cy="17" r="8" fill="#8fe05a"/></g><circle cx="40" cy="15" r="2.4" fill="#fff"/><circle cx="41" cy="15" r="1.2" fill="#222"/><path d="M36 9 33 3M41 9l2-6" stroke="#3c6b2a" stroke-width="1.5"/><circle cx="33" cy="3" r="1.8" fill="#f6d04d"/><circle cx="43" cy="3" r="1.8" fill="#f6d04d"/></svg>`,
+  heart: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z" fill="#ff6b7a" stroke="#b43a4b" stroke-width="1.5"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="currentColor"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>`,
+  soundOn: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`,
+  soundOff: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  butterfly: `<svg viewBox="0 0 64 48" aria-hidden="true"><path d="M32 24C22 4 6 6 6 16s12 10 26 8zM32 24c10-20 26-18 26-8s-12 10-26 8zM32 24c-8 4-18 12-12 18s12-8 12-18zM32 24c8 4 18 12 12 18s-12-8-12-18z" fill="#f7a440" stroke="#8a4b10" stroke-width="1.5"/><circle cx="17" cy="15" r="4" fill="#ffe680"/><circle cx="47" cy="15" r="4" fill="#ffe680"/><rect x="30.5" y="12" width="3" height="24" rx="1.5" fill="#3a2b4a"/></svg>`,
+};
