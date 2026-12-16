@@ -17,6 +17,8 @@ export class Caterpillar {
   private phase = 0;
   private flash = 0;
   private chomp = 0;
+  /** Squash & stretch impulse (1 -> 0) from bites / struggling. */
+  private squash = 0;
   /** When held by a chicken, the model is parented elsewhere visually. */
   held = false;
 
@@ -37,6 +39,7 @@ export class Caterpillar {
     this.push = { x: 0, z: 0 };
     this.flash = 0;
     this.chomp = 0;
+    this.squash = 0;
     this.held = false;
     this.hiddenByScript = false;
     const r = this.model.root;
@@ -94,6 +97,7 @@ export class Caterpillar {
 
   doChomp(): void {
     this.chomp = 1;
+    this.squash = 1;
   }
 
   /** Per-frame visual animation (wiggle, chomp, flashing, invulnerability blink). */
@@ -121,6 +125,14 @@ export class Caterpillar {
     const head = segs[0];
     head.position.z = Math.sin(this.chomp * Math.PI) * 0.1;
     head.rotation.x = Math.sin(this.chomp * Math.PI) * 0.35;
+    // squash & stretch: a springy wobble that decays after each bite
+    if (this.squash > 0) {
+      this.squash = Math.max(0, this.squash - dt * 4.5);
+      const t = 1 - this.squash;
+      const w = Math.sin(t * Math.PI * 3) * this.squash * this.squash * 0.32;
+      root.scale.set(1 + w * 0.45, 1 - w, 1 + w * 0.8);
+      if (this.squash === 0) root.scale.setScalar(1);
+    }
     for (const [i, a] of this.model.antennae.entries()) {
       a.rotation.x = -0.25 + Math.sin(time * 6 + i) * 0.12 + moving * 0.2;
     }

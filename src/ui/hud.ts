@@ -83,7 +83,7 @@ export class Hud {
           <div class="bar-label hp-label"><span class="hearts"></span></div>
         </div>
       </div>
-      <div class="badge hidden-badge"><span class="icon">${ICONS.leaf}</span>Hidden</div>
+      <div class="badge hidden-badge"><span class="icon">${ICONS.leaf}</span>HIDDEN</div>
       <div class="badge spotted-badge">Spotted!</div>
       <div class="qte">
         <div class="qte-title">MASH <kbd>SPACE</kbd> TO ESCAPE!</div>

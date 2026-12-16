@@ -88,6 +88,8 @@ export class Cabbage {
     const w = Math.sin(this.wobble * 18) * this.wobble * 0.18;
     this.model.body.scale.set(s * (1 + w), s * (1 - w), s * (1 + w));
     this.model.body.rotation.z = w * 0.4;
+    // quick shiver on every bite
+    this.model.body.rotation.x = Math.sin(this.wobble * 47) * this.wobble * this.wobble * 0.14;
   }
 
   get object(): THREE.Object3D {

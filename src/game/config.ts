@@ -229,8 +229,8 @@ export const CONFIG = {
     punchDamage: 8,
     /** Damage multiplier while the boss is in its vulnerable recovery. */
     vulnerableMultiplier: 2.5,
-    hitstop: 0.06,
-    hitstopHeavy: 0.12,
+    hitstop: 0.05,
+    hitstopHeavy: 0.09,
   },
 
   /** Phase 3: AI Farmer boss. */

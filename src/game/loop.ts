@@ -13,6 +13,7 @@ import { Hud, type FormIcon } from '../ui/hud';
 import { Menus, type RunSummary } from '../ui/menus';
 import { WorldLabel } from '../ui/worldLabels';
 import { buildFarm, cabbagePositions, type Farm } from '../world/farm';
+import { Effects } from '../world/effects';
 import { setupLighting } from '../world/lighting';
 import { Particles } from '../world/particles';
 import { clamp, damp, dampAngle, dist2D, pushOutOfCircle, type P2 } from './collision';
@@ -46,6 +47,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly menus: Menus;
   private readonly particles: Particles;
+  private readonly effects: Effects;
   private readonly floats: FloatingText;
   private readonly farm: Farm;
 
@@ -73,8 +75,23 @@ export class Game {
   private biteCd = 0;
   private cureCd = 0;
   private sprayAccum = 0;
-  private hitstop = 0;
   private heartbeatT = 0;
+  // ---- game feel ----
+  /** Hitstop: real seconds left with the game frozen. */
+  private freeze = 0;
+  /** Slow-motion: real seconds left, and the time scale while active. */
+  private slowT = 0;
+  private slowScale = 1;
+  /** Camera shake amplitude (world units), decays quickly. */
+  private shake = 0;
+  private readonly shakeOff = new THREE.Vector3();
+  /** Consecutive fast bites (raises the crunch pitch). */
+  private chompCombo = 0;
+  private lastChompAt = -10;
+  private wasHidden = false;
+  private hiddenPopAt = -10;
+  private trailAcc = 0;
+  private winBoomDone = false;
   private qte = { fill: 0, time: 0, chicken: null as Chicken | null };
   /** Cabbage in reach (Phase 1/2) / being eaten in close-up mode. */
   private targetCabbage: Cabbage | null = null;
@@ -108,6 +125,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, window.innerWidth / window.innerHeight, 0.05, 400);
     this.input = new Input(this.renderer.domElement);
     this.particles = new Particles(this.scene);
+    this.effects = new Effects(this.scene);
 
     setupLighting(this.scene);
     this.farm = buildFarm();
@@ -174,6 +192,7 @@ export class Game {
     this.farmer.object.visible = true;
     this.boss.reset();
     this.particles.clear();
+    this.effects.clear();
     this.floats.clear();
 
     const spawn = this.pickSpawn();
@@ -194,8 +213,18 @@ export class Game {
     this.biteCd = 0;
     this.cureCd = 0;
     this.sprayAccum = 0;
-    this.hitstop = 0;
     this.heartbeatT = 0;
+    this.freeze = 0;
+    this.slowT = 0;
+    this.slowScale = 1;
+    this.shake = 0;
+    this.chompCombo = 0;
+    this.lastChompAt = -10;
+    this.wasHidden = false;
+    this.hiddenPopAt = -10;
+    this.trailAcc = 0;
+    this.winBoomDone = false;
+    this.boss.object.rotation.set(0, 0, 0);
     this.targetCabbage = null;
     this.cureTarget = null;
     this.gacha = null;
@@ -210,6 +239,7 @@ export class Game {
     this.menus.hideAll();
     this.setPaused(false);
     this.setPhase('hatching');
+    sfx.setMusic(1);
     this.syncHud();
 
     // snap camera behind the egg
@@ -269,6 +299,7 @@ export class Game {
     if (p && !this.canPause()) return;
     if (this.paused !== p) sfx.click();
     this.paused = p;
+    sfx.duckMusic(p);
     this.menus.showPause(p);
     this.hud.setPaused(p);
   }
@@ -289,9 +320,47 @@ export class Game {
     if (this.input.wasPressed('KeyP') || this.input.wasPressed('Escape')) this.togglePause();
     if (this.input.wasPressed('KeyM')) this.toggleMute();
 
-    if (!this.paused) this.update(dt);
+    if (!this.paused) this.update(this.timeControl(dt));
+    sfx.updateMusic();
+
+    // camera shake is applied only for the render, so it never feeds back into the follow camera
+    if (!this.paused && this.shake > 0.0005) {
+      const a = this.shake;
+      this.shakeOff.set((Math.random() * 2 - 1) * a, (Math.random() * 2 - 1) * a, (Math.random() * 2 - 1) * a);
+      this.shake *= Math.exp(-14 * dt);
+    } else this.shakeOff.set(0, 0, 0);
+    this.camera.position.add(this.shakeOff);
     this.renderer.render(this.scene, this.camera);
+    this.camera.position.sub(this.shakeOff);
     this.input.endFrame();
+  }
+
+  /** Hitstop (frozen) and slow-motion; returns the scaled game dt. Timers run on real time. */
+  private timeControl(dt: number): number {
+    if (this.freeze > 0) {
+      this.freeze -= dt;
+      return 0;
+    }
+    if (this.slowT > 0) {
+      this.slowT -= dt;
+      // ease back to full speed over the last 0.15 s
+      const ease = Math.min(1, this.slowT / 0.15);
+      return dt * (1 + (this.slowScale - 1) * ease);
+    }
+    return dt;
+  }
+
+  private hitStop(seconds: number): void {
+    this.freeze = Math.max(this.freeze, seconds);
+  }
+
+  private slowMo(seconds: number, scale: number): void {
+    this.slowT = Math.max(this.slowT, seconds);
+    this.slowScale = scale;
+  }
+
+  private addShake(amount: number): void {
+    this.shake = Math.max(this.shake, amount);
   }
 
   /** The current player form. */
@@ -309,6 +378,7 @@ export class Game {
     this.phaseTime += dt;
     this.farm.update(dt, this.time);
     this.particles.update(dt);
+    this.effects.update(dt, this.camera);
     for (const c of this.cabbages) c.update(dt);
     this.hud.update(dt);
     if (this.phase !== 'title') sfx.ambient(dt);
@@ -538,12 +608,21 @@ export class Game {
     this.biteCd = C.biteCooldown;
     const finished = c.bite();
     this.cat.doChomp();
-    sfx.crunch();
+    sfx.crunch(this.bumpCombo());
     this.run.bites++;
     this.run.score += C.scorePerBite;
     const at = this.tmpV.set((c.pos.x + this.cat.pos.x) / 2, 0.45 * c.scale + 0.2, (c.pos.z + this.cat.pos.z) / 2);
     this.particles.burst(at, { count: 7, color: 0x8fd35a, speed: 1.6, up: 2.6, size: 0.06, life: 0.55 });
     this.particles.burst(at, { count: 3, color: 0xd4f09a, speed: 1.2, up: 2, size: 0.05, life: 0.5 });
+    // flying leaf shreds
+    this.particles.burst(at, { count: 5, color: 0x5fae3a, speed: 2.6, up: 3.2, size: 0.09, life: 0.75, gravity: 7, drag: 1.5 });
+    this.floats.spawn(
+      this.tmpV2.set(c.pos.x + (Math.random() - 0.5) * 0.4, 0.9 * c.scale + 0.3, c.pos.z + (Math.random() - 0.5) * 0.4),
+      `+${C.scorePerBite}${this.chompCombo >= 3 ? ` <small>x${this.chompCombo}</small>` : ''}`,
+      'score',
+      0.7,
+      0.7,
+    );
 
     if (finished) {
       this.run.cabbagesEaten++;
@@ -559,6 +638,13 @@ export class Game {
     }
     this.syncHud();
     if (this.evolution >= 1) this.startEvolving(2);
+  }
+
+  /** Consecutive bites within a short window build a combo (pitch + popup). */
+  private bumpCombo(): number {
+    this.chompCombo = this.time - this.lastChompAt < 0.65 ? this.chompCombo + 1 : 0;
+    this.lastChompAt = this.time;
+    return this.chompCombo;
   }
 
   private get evolution(): number {
@@ -589,6 +675,7 @@ export class Game {
       sfx.struggle(Math.min(1, this.qte.fill));
       this.hud.qtePulse();
       this.cat.doChomp();
+      this.addShake(0.035 + Math.min(1, this.qte.fill) * 0.03);
     }
     this.qte.fill = Math.max(0, this.qte.fill - Q.decayPerSec * dt);
     this.qte.time -= dt;
@@ -605,9 +692,15 @@ export class Game {
     this.syncHud();
 
     if (this.qte.fill >= 1) {
-      this.releaseFromChicken(ch);
+      this.releaseFromChicken(ch, true);
       sfx.escape();
+      sfx.impact();
+      this.hitStop(0.06);
+      this.addShake(0.22);
+      this.effects.wave(this.tmpV.set(ch.pos.x, 0.08, ch.pos.z), { color: 0xffffff, from: 0.2, to: 3.2, life: 0.5 });
+      this.effects.wave(this.tmpV.set(ch.pos.x, 0.9, ch.pos.z), { color: 0xfff2a8, from: 0.1, to: 1.6, life: 0.3, billboard: true, disc: true, opacity: 0.7 });
       this.particles.burst(this.tmpV.set(ch.pos.x, 1, ch.pos.z), { count: 12, color: 0xffffff, speed: 2.5, up: 2, size: 0.07, life: 1, gravity: 2 });
+      this.particles.burst(this.tmpV.set(ch.pos.x, 1, ch.pos.z), { count: 8, color: 0xf0f0f0, speed: 3.5, up: 3, size: 0.05, life: 0.9, gravity: 6 });
       this.hud.showToast('You wriggled free! RUN!', 1.4);
     } else if (this.qte.time <= 0) {
       // Failed the QTE: lose a heart. Last heart = gobbled up.
@@ -632,7 +725,7 @@ export class Game {
   }
 
   /** Drop out of the beak with knockback, 2s invulnerability, chicken stunned. */
-  private releaseFromChicken(ch: Chicken): void {
+  private releaseFromChicken(ch: Chicken, knockOver = false): void {
     this.cat.held = false;
     const fx = Math.sin(ch.yaw);
     const fz = Math.cos(ch.yaw);
@@ -642,7 +735,8 @@ export class Game {
     this.cat.knockback(fx, fz, CONFIG.qte.knockback);
     this.cat.resolveCollisions(this.cabbages);
     this.cat.invuln = CONFIG.player.invulnTime;
-    ch.stun();
+    if (knockOver) ch.knockOver(2);
+    else ch.stun();
     this.hud.setQte(false);
     this.setPhase('playing');
   }
@@ -658,6 +752,7 @@ export class Game {
 
     this.fly.move(dt, this.input);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.fly.pos, B.radius, o.pos, o.r);
+    this.emitGoldTrail(dt);
 
     // regrow eaten cabbages so the gacha never runs dry
     for (const c of this.cabbages) {
@@ -707,12 +802,38 @@ export class Game {
     }
   }
 
+  /** Golden pollen drifting behind the butterfly. */
+  private emitGoldTrail(dt: number): void {
+    const o = this.fly.object;
+    if (!o.visible) return;
+    this.trailAcc += dt * (10 + Math.abs(this.fly.speed) * 4);
+    while (this.trailAcc >= 1) {
+      this.trailAcc -= 1;
+      const back = this.tmpV.set(
+        o.position.x - Math.sin(this.fly.yaw) * 0.25 + (Math.random() - 0.5) * 0.3,
+        o.position.y + (Math.random() - 0.5) * 0.2,
+        o.position.z - Math.cos(this.fly.yaw) * 0.25 + (Math.random() - 0.5) * 0.3,
+      );
+      this.particles.burst(back, {
+        count: 1,
+        color: Math.random() < 0.7 ? 0xffd54a : 0xfff6c8,
+        speed: 0.25,
+        up: 0.25,
+        size: 0.035,
+        life: 0.9,
+        gravity: -0.3,
+        drag: 2,
+        translucent: true,
+      });
+    }
+  }
+
   private chompButterfly(c: Cabbage): void {
     const C = CONFIG.cabbage;
     this.biteCd = 0.12;
     const finished = c.bite(CONFIG.butterfly.bitesPerChomp);
     this.fly.doChomp();
-    sfx.crunch();
+    sfx.crunch(this.bumpCombo());
     this.run.score += C.scorePerBite;
     const at = this.tmpV.set(c.pos.x, 0.5 * c.scale + 0.3, c.pos.z);
     this.particles.burst(at, { count: 8, color: 0x8fd35a, speed: 1.8, up: 2.6, size: 0.07, life: 0.55 });
@@ -746,7 +867,12 @@ export class Game {
       this.run.weaponCharges = Math.min(G.maxCharges, this.run.weaponCharges + G.chargesPerWeapon);
       this.run.score += G.weaponScore;
       sfx.weapon();
-      this.hud.showGacha(`✨ WEAPON CRAFTED! ✨<small>${pity ? 'Pity bonus! ' : ''}Click near a glowing chicken to cure it</small>`, 'weapon', 2);
+      sfx.critTing();
+      this.addShake(0.12);
+      this.hud.flashScreen('radial-gradient(circle, rgba(255,236,140,0.6), rgba(255,190,40,0.25))');
+      this.hud.showGacha(`✨ ได้อาวุธ! ✨<small>WEAPON CRAFTED! ${pity ? 'Pity bonus! ' : ''}Click near a glowing chicken to cure it</small>`, 'weapon', 2);
+      this.effects.wave(at, { color: 0xffd54a, from: 0.1, to: 2.2, life: 0.45, billboard: true });
+      this.effects.wave(at, { color: 0xfff6c8, from: 0.1, to: 1.1, life: 0.3, billboard: true, disc: true, opacity: 0.8 });
       for (const color of [0xffd54a, 0xfff6c8, 0x9ff7ff]) {
         this.particles.burst(at, { count: 12, color, speed: 3, up: 3, size: 0.07, life: 1, gravity: 2 });
       }
@@ -754,11 +880,19 @@ export class Game {
       this.run.saltStreak++;
       this.run.saltCount++;
       this.run.score += G.saltScore;
+      sfx.plop();
       sfx.salt();
       const next = this.run.saltStreak >= G.pityAfterSalts ? 'Next cabbage is a GUARANTEED weapon!' : 'Just seasoning… try another cabbage!';
-      this.hud.showGacha(`🧂 SALT! (เกลือ)<small>${next}</small>`, 'salt', 1.8);
+      this.hud.showGacha(`🧂 เกลือ! (SALT!)<small>${next}</small>`, 'salt', 1.8);
       this.floats.spawn(at, '🧂', 'salt', 1.3);
       this.particles.burst(at, { count: 14, color: 0xffffff, speed: 1.6, up: 1.5, size: 0.04, life: 0.9, gravity: 5 });
+      // salt grains raining down around the butterfly
+      for (let i = 0; i < 26; i++) {
+        this.particles.burst(
+          this.tmpV2.set(at.x + (Math.random() - 0.5) * 2.2, at.y + 0.6 + Math.random() * 1.2, at.z + (Math.random() - 0.5) * 2.2),
+          { count: 1, color: Math.random() < 0.8 ? 0xffffff : 0xdde6ee, speed: 0.15, up: 0, size: 0.028, life: 1.4, gravity: 4.5 },
+        );
+      }
     }
     this.applyStageUi();
   }
@@ -771,11 +905,30 @@ export class Game {
     this.run.chickensCured++;
     this.run.score += CONFIG.run.scorePerCure;
     sfx.cure();
+    sfx.shatter();
+    this.hitStop(0.08);
+    this.addShake(0.15);
     const at = this.tmpV.set(ch.pos.x, 0.9, ch.pos.z);
+    // mind-control aura shatters (purple/red shards), then the happy sparkles
+    for (const color of [0xb04cff, 0xff3df0, 0xff2a2a]) {
+      this.particles.burst(at, { count: 10, color, speed: 5.5, up: 3, size: 0.09, life: 0.7, gravity: 6, drag: 1 });
+    }
+    this.effects.wave(at, { color: 0xc04cff, from: 0.4, to: 2.6, life: 0.4, billboard: true });
+    this.effects.wave(this.tmpV.set(ch.pos.x, 0.08, ch.pos.z), { color: 0xff3df0, from: 0.6, to: 2.4, life: 0.5 });
+    at.set(ch.pos.x, 0.9, ch.pos.z);
     for (const color of [0xffffff, 0x9ff7ff, 0xffe680, 0xff9ac0]) {
-      this.particles.burst(at, { count: 10, color, speed: 3.2, up: 3.2, size: 0.07, life: 1, gravity: 2 });
+      this.particles.burst(at, { count: 6, color, speed: 3.2, up: 3.2, size: 0.07, life: 1, gravity: 2 });
     }
     this.floats.spawn(this.tmpV.set(ch.pos.x, 1.8, ch.pos.z), 'CURED! ♥', 'love', 1.4);
+    for (let i = 0; i < 4; i++) {
+      this.floats.spawn(
+        this.tmpV.set(ch.pos.x + (Math.random() - 0.5) * 1, 1.4 + Math.random() * 0.5, ch.pos.z + (Math.random() - 0.5) * 1),
+        '♥',
+        'heart',
+        1.1 + Math.random() * 0.6,
+        1.2 + Math.random() * 0.8,
+      );
+    }
     const left = this.run.chickensTotal - this.run.chickensCured;
     this.hud.showToast(left > 0 ? `Chicken cured! ${left} to go.` : 'All chickens cured! Something is happening…', 2);
     this.applyStageUi();
@@ -787,11 +940,6 @@ export class Game {
   // -------------------------------------------------------------------------
   private updateBossFight(dt: number): void {
     const H = CONFIG.human;
-    if (this.hitstop > 0) {
-      this.hitstop -= dt;
-      this.input.consumeClicks();
-      return;
-    }
     this.run.elapsed += dt;
     const boss = this.boss;
     this.human.move(dt, this.input, boss.pos);
@@ -833,13 +981,20 @@ export class Game {
     const H = CONFIG.human;
     const boss = this.boss;
     this.run.score += dmg * 5;
-    this.hitstop = crit ? H.hitstopHeavy : H.hitstop;
+    this.hitStop(crit ? H.hitstopHeavy : H.hitstop);
+    this.addShake(crit ? 0.2 : 0.1);
     sfx.punch(crit);
+    sfx.zap();
     this.hud.bossHitShake();
     const mx = (this.human.pos.x + boss.pos.x) / 2;
     const mz = (this.human.pos.z + boss.pos.z) / 2;
     const at = this.tmpV.set(mx, 1.5, mz);
     this.particles.burst(at, { count: crit ? 14 : 7, color: crit ? 0xffe14a : 0xffffff, speed: crit ? 4 : 2.6, up: 2, size: crit ? 0.08 : 0.06, life: 0.4, gravity: 4 });
+    // the AI short-circuits: electric sparks off its chest
+    const chest = boss.chestWorld(this.tmpV2);
+    this.effects.sparks(chest, crit ? 9 : 5, crit ? 1.1 : 0.75);
+    this.particles.burst(chest, { count: crit ? 10 : 5, color: 0x9ff7ff, speed: 3.5, up: 2.5, size: 0.04, life: 0.35, gravity: 6 });
+    this.effects.wave(at, { color: crit ? 0xffe14a : 0xffffff, from: 0.1, to: crit ? 1.6 : 0.9, life: 0.18, billboard: true, disc: true, opacity: 0.7 });
     this.floats.spawn(this.tmpV.set(boss.pos.x + (Math.random() - 0.5) * 0.6, 3.2, boss.pos.z), crit ? `${dmg}!` : String(dmg), crit ? 'crit' : 'dmg', 0.9, 1.2);
   }
 
@@ -959,7 +1114,14 @@ export class Game {
       if (this.farmer.canSee(t, this.cabbages)) seen = true;
       else shielded = true;
     }
-    this.hud.setStealth(nearCover && shielded && !seen, spotted);
+    const hidden = nearCover && shielded && !seen;
+    this.hud.setStealth(hidden, spotted);
+    const showing = hidden && !spotted;
+    if (showing && !this.wasHidden && this.time - this.hiddenPopAt > 0.9) {
+      this.hiddenPopAt = this.time;
+      sfx.pop();
+    }
+    this.wasHidden = showing;
   }
 
   private syncHud(): void {
@@ -988,6 +1150,7 @@ export class Game {
   // -------------------------------------------------------------------------
   private die(reason: LoseReason): void {
     this.run.loseReason = reason;
+    sfx.setMusic(0);
     this.targetCabbage = null;
     this.cureTarget = null;
     this.cat.speed = 0;
@@ -1052,6 +1215,7 @@ export class Game {
     this.hud.setDanger(0, 0);
     this.syncHud();
     sfx.sparkle();
+    sfx.setMusic(0);
     for (const ch of this.chickens) if (ch.hostile) ch.stun();
     this.farmer.idle();
     if (to === 2) {
@@ -1093,11 +1257,19 @@ export class Game {
       o.position.set(cx, 0.6, cz);
       sfx.win();
       sfx.transform();
+      sfx.impact();
+      this.slowMo(0.4, 0.3);
+      this.addShake(0.12);
       this.hud.flashScreen('radial-gradient(circle, rgba(255,240,160,0.95), rgba(255,200,60,0.6))');
       const at = this.tmpV.set(cx, 0.6, cz);
+      // golden light explosion: glow disc + two rings (one upright, one along the ground)
+      this.effects.wave(at, { color: 0xffe680, from: 0.2, to: 2.4, life: 0.5, billboard: true, disc: true, opacity: 0.85 });
+      this.effects.wave(at, { color: 0xffd54a, from: 0.3, to: 4.2, life: 0.7, billboard: true });
+      this.effects.wave(this.tmpV2.set(cx, 0.08, cz), { color: 0xffc43a, from: 0.3, to: 5, life: 0.8 });
       for (const color of [0xf7a440, 0xffe680, 0xf59ab0, 0xb58cf0]) {
         this.particles.burst(at, { count: 12, color, speed: 3, up: 3.5, size: 0.07, life: 1.2, gravity: 2 });
       }
+      this.particles.burst(at, { count: 24, color: 0xffd54a, speed: 2.2, up: 1.5, size: 0.04, life: 1.6, gravity: -0.4, drag: 1.5, translucent: true });
     }
     if (t >= popAt) {
       // spiral up to hover height
@@ -1106,6 +1278,7 @@ export class Game {
       const a = this.time * 5;
       o.position.set(cx + Math.cos(a) * r, 0.6 + (CONFIG.butterfly.hoverHeight - 0.6) * k + Math.sin(k * Math.PI) * 1.2, cz + Math.sin(a) * r);
       o.rotation.set(-0.2, this.cat.yaw + (1 - k) * a, 0);
+      this.emitGoldTrail(dt);
     }
 
     this.cinematicCamera(dt, cx, cz, o.visible ? o.position : this.tmpV2.set(cx, 0.5, cz), 5, 2.2 + Math.min(2, t * 0.8));
@@ -1127,6 +1300,7 @@ export class Game {
       this.farmer.resume();
       this.applyStageUi();
       this.hud.showBanner('PHASE 2: BUTTERFLY', 'Eat cabbages for a weapon and cure the mind-controlled chickens!', 4);
+      sfx.setMusic(2);
       this.setPhase('playing');
       this.syncHud();
     }
@@ -1159,6 +1333,8 @@ export class Game {
       sfx.win();
       this.hud.flashScreen('radial-gradient(circle, rgba(255,255,255,1), rgba(255,220,120,0.7))');
       const at = this.tmpV.set(px, 1, pz);
+      this.effects.wave(at, { color: 0xffe680, from: 0.3, to: 3.5, life: 0.6, billboard: true });
+      this.effects.wave(this.tmpV2.set(px, 0.08, pz), { color: 0xfff2a8, from: 0.3, to: 4.5, life: 0.7 });
       for (const color of [0xffffff, 0xffe680, 0x9ff7ff, 0xf7a440]) {
         this.particles.burst(at, { count: 14, color, speed: 4, up: 4, size: 0.08, life: 1.3, gravity: 2 });
       }
@@ -1176,6 +1352,8 @@ export class Game {
       this.farmer.object.visible = false;
       this.boss.spawn(sp.x, sp.z, Math.atan2(px - sp.x, pz - sp.z));
       sfx.bossRoar();
+      sfx.setMusic(3);
+      this.addShake(0.2);
       this.hud.flashScreen('radial-gradient(circle, rgba(255,60,40,0.5), rgba(120,0,0,0.85))');
       const at = this.tmpV.set(sp.x, 1.5, sp.z);
       this.particles.burst(at, { count: 30, color: 0xff2a2a, speed: 5, up: 3, size: 0.09, life: 1.2, gravity: 1 });
@@ -1237,7 +1415,16 @@ export class Game {
     this.human.cheer = true;
     this.hud.setBoss(true, 0);
     this.hud.flashScreen('radial-gradient(circle, rgba(255,255,255,1), rgba(255,230,140,0.7))');
+    sfx.setMusic(0);
     sfx.slam();
+    sfx.shortCircuit();
+    this.slowMo(0.6, 0.25);
+    this.hitStop(0.1);
+    this.addShake(0.3);
+    this.winBoomDone = false;
+    const chest = this.boss.chestWorld(this.tmpV);
+    this.effects.sparks(chest, 14, 1.4);
+    this.particles.burst(chest, { count: 18, color: 0x9ff7ff, speed: 4.5, up: 3, size: 0.05, life: 0.6, gravity: 5 });
     sfx.win();
     this.hud.showBanner('WORLD SAVED!', 'The AI Farmer is offline.', CONFIG.evolve.victoryDuration);
     this.syncHud();
@@ -1262,6 +1449,44 @@ export class Game {
     }
     if (Math.random() < dt * 4) {
       this.particles.burst(this.tmpV.set(b.pos.x, 2.6, b.pos.z), { count: 3, color: 0xff3020, speed: 2, up: 3, size: 0.05, life: 0.6 });
+    }
+    // the AI shorts out: crackling sparks, then a final blow-out
+    if (t < 2.2 && Math.random() < dt * 18) {
+      const p = this.boss.chestWorld(this.tmpV);
+      p.x += (Math.random() - 0.5) * 1.2;
+      p.y += (Math.random() - 0.5) * 1.4;
+      p.z += (Math.random() - 0.5) * 1.2;
+      this.effects.sparks(p, 2 + Math.floor(Math.random() * 3), 0.9);
+      if (Math.random() < 0.35) sfx.zap();
+    }
+    if (!this.winBoomDone && t >= 0.55) {
+      this.winBoomDone = true;
+      const p = this.boss.chestWorld(this.tmpV);
+      sfx.impact();
+      this.addShake(0.25);
+      this.effects.sparks(p, 18, 1.8);
+      this.effects.wave(p, { color: 0x9ff7ff, from: 0.3, to: 3.5, life: 0.5, billboard: true, disc: true, opacity: 0.7 });
+      this.effects.wave(p, { color: 0xffffff, from: 0.3, to: 5, life: 0.7, billboard: true });
+      this.effects.wave(this.tmpV2.set(b.pos.x, 0.08, b.pos.z), { color: 0xffd54a, from: 0.5, to: 7, life: 0.9 });
+      for (const color of [0x9ff7ff, 0xffffff, 0xff7a3c]) {
+        this.particles.burst(p, { count: 14, color, speed: 5, up: 4, size: 0.07, life: 1, gravity: 4 });
+      }
+    }
+    // golden motes drifting up all over the field
+    if (Math.random() < dt * 30) {
+      const r = 2 + Math.random() * 11;
+      const a = Math.random() * Math.PI * 2;
+      this.particles.burst(this.tmpV.set(this.human.pos.x + Math.cos(a) * r, 0.2 + Math.random() * 2.5, this.human.pos.z + Math.sin(a) * r), {
+        count: 1,
+        color: Math.random() < 0.75 ? 0xffd54a : 0xfff6c8,
+        speed: 0.2,
+        up: 0.8,
+        size: 0.05,
+        life: 2.2,
+        gravity: -0.5,
+        drag: 0.6,
+        translucent: true,
+      });
     }
     // slow orbit around the hero
     const a = this.camYaw + t * 0.5;

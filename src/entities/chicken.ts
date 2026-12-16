@@ -36,6 +36,13 @@ export class Chicken {
   private walkPhase = 0;
   private moving = 0;
   private auraT = Math.random() * 10;
+  /** Knocked-over gag: total stun time (0 = normal stun) and current roll 0..1. */
+  private flipDur = 0;
+  private flip = 0;
+  private flipSlide: P2 = { x: 0, z: 0 };
+  /** Happy hopping after being cured (seconds left). */
+  private joy = 0;
+  private hop = 0;
   /** Purified by the butterfly's weapon: friendly forever, never attacks. */
   cured = false;
   /** Inactive chickens are hidden and skipped (Phase 2 reinforcements). */
@@ -67,6 +74,12 @@ export class Chicken {
     this.timer = 0;
     this.sightLost = 0;
     this.cured = false;
+    this.flipDur = 0;
+    this.flip = 0;
+    this.flipSlide = { x: 0, z: 0 };
+    this.joy = 0;
+    this.hop = 0;
+    this.model.root.rotation.set(0, 0, 0);
     this.setMindControl(true);
     this.zone.mesh.visible = true;
     this.zone.setColor(COLOR_CALM);
@@ -83,8 +96,11 @@ export class Chicken {
   /** Purify: drop the aura, stop hunting, wander happily. */
   cure(): void {
     this.cured = true;
+    this.flipDur = 0;
+    this.flip = 0;
     this.setMindControl(false);
     this.setState('patrol');
+    this.joy = 1.8;
   }
 
   /** Is this chicken still a threat? */
@@ -124,6 +140,7 @@ export class Chicken {
     if (!this.active) return null;
     if (this.cured) target = NO_TARGET;
     this.auraT += dt;
+    if (this.joy > 0) this.joy = Math.max(0, this.joy - dt);
     if (this.model.aura.visible) {
       const k = 1 + Math.sin(this.auraT * 5) * 0.06;
       this.model.aura.scale.set(k, k, k);
@@ -187,11 +204,18 @@ export class Chicken {
         this.model.head.rotation.x = 0.4 + Math.sin(this.timer * 16) * 0.35;
         break;
       case 'stunned':
-        this.model.head.rotation.z = Math.sin(this.timer * 8) * 0.4;
-        this.model.bodyPivot.rotation.z = Math.sin(this.timer * 8) * 0.1;
-        if (this.timer > C.stunTime) {
+        if (this.flipDur > 0) {
+          this.updateFlip(dt, cabbages);
+        } else {
+          this.model.head.rotation.z = Math.sin(this.timer * 8) * 0.4;
+          this.model.bodyPivot.rotation.z = Math.sin(this.timer * 8) * 0.1;
+        }
+        if (this.timer > (this.flipDur > 0 ? this.flipDur : C.stunTime)) {
           this.model.head.rotation.z = 0;
           this.model.bodyPivot.rotation.z = 0;
+          this.model.legL.rotation.x = this.model.legR.rotation.x = 0;
+          this.flipDur = 0;
+          this.flip = 0;
           this.returnToRoute();
         }
         break;
@@ -204,7 +228,42 @@ export class Chicken {
 
   /** Called when the player escapes the struggle. */
   stun(): void {
+    this.flipDur = 0;
+    this.flip = 0;
     this.setState('stunned');
+  }
+
+  /** Breakout gag: thrown onto its back, feet in the air for `downTime` s, then gets up. */
+  knockOver(downTime = 2): void {
+    this.setState('stunned');
+    this.flipDur = downTime + 0.45;
+    this.flip = 0;
+    // slide backwards (away from where the caterpillar was flung)
+    this.flipSlide = { x: -Math.sin(this.yaw) * 3, z: -Math.cos(this.yaw) * 3 };
+  }
+
+  private updateFlip(dt: number, cabbages: readonly Cabbage[]): void {
+    const t = this.timer;
+    const getUp = this.flipDur - 0.35;
+    // roll over fast, stay down, roll back up
+    this.flip = t < 0.22 ? t / 0.22 : t < getUp ? 1 : Math.max(0, 1 - (t - getUp) / 0.35);
+    this.pos.x += this.flipSlide.x * dt;
+    this.pos.z += this.flipSlide.z * dt;
+    const decay = Math.exp(-6 * dt);
+    this.flipSlide.x *= decay;
+    this.flipSlide.z *= decay;
+    for (const c of cabbages) if (c.radius > 0) pushOutOfCircle(this.pos, CONFIG.chicken.radius, c.pos, c.radius);
+    const lim = CONFIG.world.halfSize - 0.6;
+    this.pos.x = Math.max(-lim, Math.min(lim, this.pos.x));
+    this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));
+    // legs kick at the sky, head lolls
+    const m = this.model;
+    const kick = t < getUp ? Math.sin(t * 22) * 0.7 : 0;
+    m.legL.rotation.x = kick;
+    m.legR.rotation.x = -kick;
+    m.head.rotation.z = Math.sin(t * 5) * 0.35 * this.flip;
+    m.wingL.rotation.z = Math.sin(t * 18) * 0.5 * this.flip;
+    m.wingR.rotation.z = -Math.sin(t * 18) * 0.5 * this.flip;
   }
 
   eat(): void {
@@ -283,7 +342,15 @@ export class Chicken {
   }
 
   private sync(): void {
-    this.model.root.position.set(this.pos.x, 0, this.pos.z);
-    this.model.root.rotation.y = this.yaw;
+    // cured celebration: bouncy hops
+    if (this.joy > 0) {
+      this.hop = Math.abs(Math.sin(this.joy * 9)) * 0.45 * Math.min(1, this.joy);
+    } else this.hop = 0;
+    // flipped onto its back: roll around the forward axis and lift so the back rests on the ground
+    const f = this.flip;
+    const e = f * f * (3 - 2 * f);
+    const arc = f > 0 && f < 1 ? Math.sin(f * Math.PI) * 0.5 : 0;
+    this.model.root.position.set(this.pos.x, this.hop + e * 1.3 + arc, this.pos.z);
+    this.model.root.rotation.set(0, this.yaw, e * Math.PI);
   }
 }

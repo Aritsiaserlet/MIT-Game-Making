@@ -36,18 +36,37 @@ export class Boss {
   private push: P2 = { x: 0, z: 0 };
   private readonly cone: VisionZone;
   private readonly circle: VisionZone;
+  /** Telegraph fills that grow from the centre to the full danger zone during wind-ups. */
+  private readonly coneFill: VisionZone;
+  private readonly circleFill: VisionZone;
+  /** Own (cloned) materials so the hit flash doesn't tint other models sharing the palette. */
+  private readonly flashMats: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
+  private hitFlash = 0;
 
   constructor() {
     const B = CONFIG.boss;
     this.model = createFarmer();
     this.model.visor.visible = true;
     this.model.root.scale.setScalar(B.scale);
+    this.model.root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || mesh === this.model.visor) return;
+      const src = mesh.material as THREE.MeshStandardMaterial;
+      if (!src.isMeshStandardMaterial) return;
+      const m = src.clone();
+      mesh.material = m;
+      this.flashMats.push({ m, base: m.emissive.clone() });
+    });
     // telegraphs live in world units, so undo the root scale
     this.cone = new VisionZone(B.sweepRange / B.scale, B.sweepHalfAngle, 0xff2020, 0.3, 0.5);
     this.circle = new VisionZone(B.slamRadius / B.scale, Math.PI, 0xff2020, 0.3, 0.5);
+    this.coneFill = new VisionZone(B.sweepRange / B.scale, B.sweepHalfAngle, 0xff3010, 0.4, 0.55);
+    this.circleFill = new VisionZone(B.slamRadius / B.scale, Math.PI, 0xff3010, 0.4, 0.55);
     this.cone.mesh.position.y = 0.06;
     this.circle.mesh.position.y = 0.07;
-    this.model.root.add(this.cone.mesh, this.circle.mesh);
+    this.coneFill.mesh.position.y = 0.075;
+    this.circleFill.mesh.position.y = 0.08;
+    this.model.root.add(this.cone.mesh, this.circle.mesh, this.coneFill.mesh, this.circleFill.mesh);
     this.reset();
   }
 
@@ -73,7 +92,22 @@ export class Boss {
     this.model.root.visible = false;
     this.push = { x: 0, z: 0 };
     this.flinch = 0;
+    this.hitFlash = 0;
+    this.applyFlash(0);
     this.model.root.rotation.set(0, 0, 0);
+  }
+
+  /** Eased 0..1 progress of the current wind-up (for the growing telegraph). */
+  private windupK(total: number): number {
+    const k = Math.min(1, this.timer / total);
+    return 1 - (1 - k) * (1 - k);
+  }
+
+  private applyFlash(v: number): void {
+    for (const { m, base } of this.flashMats) {
+      m.emissive.setRGB(base.r + (1 - base.r) * v, base.g + (1 - base.g) * v, base.b + (1 - base.b) * v);
+      m.emissiveIntensity = 1 + v * 1.5;
+    }
   }
 
   /** Appear and start powering up. */
@@ -118,6 +152,8 @@ export class Boss {
     this.push.x = (dx / l) * p;
     this.push.z = (dz / l) * p;
     this.flinch = 1;
+    this.hitFlash = 1;
+    this.applyFlash(1);
     if (this.hp <= 0) this.setState('defeated');
     return dmg;
   }
@@ -163,8 +199,11 @@ export class Boss {
       }
       case 'sweepWindup': {
         // locked aim: a fair, readable telegraph
-        const pulse = 0.55 + Math.sin(this.timer * 28) * 0.45;
+        const pulse = 0.4 + Math.sin(this.timer * 28) * 0.2;
         this.cone.setColor(0xff2020, pulse);
+        const k = this.windupK(B.sweepWindup);
+        this.coneFill.mesh.scale.set(k, 1, k);
+        this.coneFill.setColor(k > 0.92 ? 0xffffff : 0xff3010, 0.85);
         if (this.timer >= B.sweepWindup) {
           this.setState('sweep');
           ev = 'sweep';
@@ -179,8 +218,11 @@ export class Boss {
         break;
       case 'slamWindup': {
         this.yaw = turnToward(this.yaw, toPlayer, 2 * dt);
-        const pulse = 0.55 + Math.sin(this.timer * 28) * 0.45;
+        const pulse = 0.4 + Math.sin(this.timer * 28) * 0.2;
         this.circle.setColor(0xff2020, pulse);
+        const k = this.windupK(B.slamWindup);
+        this.circleFill.mesh.scale.set(k, 1, k);
+        this.circleFill.setColor(k > 0.92 ? 0xffffff : 0xff3010, 0.85);
         if (this.timer >= B.slamWindup) {
           this.setState('vulnerable');
           ev = 'slam';
@@ -224,6 +266,10 @@ export class Boss {
     this.attackLanded = false;
     this.cone.mesh.visible = s === 'sweepWindup' || s === 'sweep';
     this.circle.mesh.visible = s === 'slamWindup';
+    this.coneFill.mesh.visible = s === 'sweepWindup';
+    this.circleFill.mesh.visible = s === 'slamWindup';
+    this.coneFill.mesh.scale.set(0.001, 1, 0.001);
+    this.circleFill.mesh.scale.set(0.001, 1, 0.001);
     if (s === 'sweep') this.cone.setColor(0xffffff, 0.35);
     this.cone.mesh.rotation.y = 0;
   }
@@ -240,6 +286,10 @@ export class Boss {
       m.legR.rotation.x *= 0.8;
     }
     this.flinch = Math.max(0, this.flinch - dt * 6);
+    if (this.hitFlash > 0) {
+      this.hitFlash = Math.max(0, this.hitFlash - dt * 9);
+      this.applyFlash(this.hitFlash > 0.5 ? 1 : this.hitFlash * 2);
+    }
     let armL = 0;
     let armR = -1.1;
     let lean = -this.flinch * 0.25;
@@ -287,6 +337,12 @@ export class Boss {
     (m.visor.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.max(0.1, vis);
     // cone is authored in local space; sweep direction is locked in world space
     this.cone.mesh.rotation.y = this.sweepYaw - this.yaw;
+    this.coneFill.mesh.rotation.y = this.cone.mesh.rotation.y;
+  }
+
+  /** World-space point on the boss's chest (for hit sparks). */
+  chestWorld(out: THREE.Vector3): THREE.Vector3 {
+    return this.model.torso.getWorldPosition(out).setY(out.y + 0.6 * CONFIG.boss.scale);
   }
 
   private sync(): void {
