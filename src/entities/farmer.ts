@@ -175,6 +175,11 @@ export class Farmer {
     this.setState('idle');
   }
 
+  /** Resume patrolling after a cinematic. */
+  resume(): void {
+    this.setState('patrol');
+  }
+
   private setState(s: FarmerState): void {
     this.state = s;
     this.timer = 0;

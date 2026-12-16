@@ -131,8 +131,76 @@ class Sfx {
     this.noise(0.2, 0.25, 'bandpass', 1200, 2);
   }
 
-  struggle(): void {
-    this.tone(500 + Math.random() * 300, 0.05, 'triangle', 0.1, 900);
+  /** QTE press: pitch rises with the escape gauge (0..1). */
+  struggle(fill = 0): void {
+    const f = 380 + fill * 900;
+    this.tone(f, 0.06, 'triangle', 0.12, f * 1.5);
+    this.noise(0.04, 0.12, 'bandpass', 1500 + fill * 2000, 3);
+  }
+
+  /** Lost a heart. */
+  heartLost(): void {
+    this.tone(520, 0.12, 'square', 0.16, 260);
+    this.tone(260, 0.3, 'sawtooth', 0.12, 110, 0.1);
+    this.noise(0.18, 0.3, 'lowpass', 900, 1);
+  }
+
+  /** Soft warning heartbeat (lub-dub). */
+  heartbeat(intensity: number): void {
+    const v = 0.12 + intensity * 0.18;
+    this.tone(70, 0.12, 'sine', v, 45);
+    this.tone(62, 0.14, 'sine', v * 0.8, 40, 0.16);
+  }
+
+  /** Gacha: salt — silly sad trombone. */
+  salt(): void {
+    [392, 370, 349, 294].forEach((f, i) => this.tone(f, i === 3 ? 0.55 : 0.2, 'sawtooth', 0.08, f * 0.96, i * 0.2));
+    this.noise(0.08, 0.15, 'highpass', 6000, 1);
+  }
+
+  /** Gacha: rolling blips. */
+  rollBlip(i: number): void {
+    this.tone(600 + i * 90, 0.04, 'square', 0.05);
+  }
+
+  /** Gacha: weapon crafted fanfare. */
+  weapon(): void {
+    [659, 784, 988, 1319].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.16, undefined, i * 0.07));
+    for (let i = 0; i < 6; i++) this.tone(2000 + Math.random() * 1500, 0.12, 'sine', 0.06, undefined, 0.3 + i * 0.04);
+  }
+
+  /** Chicken purified: happy cluck + chime. */
+  cure(): void {
+    this.noise(0.2, 0.25, 'highpass', 3000, 0.7);
+    [784, 988, 1175].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.16, undefined, i * 0.06));
+    for (let i = 0; i < 2; i++) this.tone(900, 0.07, 'square', 0.08, 1300, 0.25 + i * 0.1);
+  }
+
+  punch(heavy = false): void {
+    this.noise(heavy ? 0.16 : 0.09, heavy ? 0.6 : 0.4, 'lowpass', heavy ? 1100 : 1600, 1);
+    this.tone(heavy ? 140 : 190, heavy ? 0.16 : 0.08, 'square', heavy ? 0.18 : 0.12, 60);
+    if (heavy) this.tone(1600, 0.08, 'triangle', 0.08, 900, 0.02);
+  }
+
+  whiff(): void {
+    this.noise(0.08, 0.12, 'bandpass', 2500, 1.5);
+  }
+
+  slam(): void {
+    this.tone(90, 0.5, 'sine', 0.35, 35);
+    this.noise(0.45, 0.5, 'lowpass', 500, 0.8);
+  }
+
+  bossRoar(): void {
+    this.tone(110, 0.9, 'sawtooth', 0.14, 70);
+    this.tone(166, 0.9, 'sawtooth', 0.1, 90, 0.05);
+    for (let i = 0; i < 6; i++) this.tone(400 + i * 120, 0.06, 'square', 0.04, undefined, 0.5 + i * 0.05);
+  }
+
+  /** Golden transformation shimmer. */
+  transform(): void {
+    for (let i = 0; i < 10; i++) this.tone(800 + i * 140, 0.25, 'sine', 0.07, undefined, i * 0.05);
+    this.noise(0.6, 0.12, 'highpass', 5000, 0.5, 0, 0.2);
   }
 
   escape(): void {

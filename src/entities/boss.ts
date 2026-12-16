@@ -1,0 +1,296 @@
+import * as THREE from 'three';
+import { createFarmer, type FarmerModel } from '../assets/modelFactory';
+import { CONFIG } from '../game/config';
+import { clamp, dampAngle, dist2D, inSector, turnToward, yawTo, type P2 } from '../game/collision';
+import { VisionZone } from './visionZone';
+
+export type BossState =
+  | 'dormant'
+  | 'intro'
+  | 'chase'
+  | 'sweepWindup'
+  | 'sweep'
+  | 'sweepRecover'
+  | 'slamWindup'
+  | 'vulnerable'
+  | 'defeated';
+
+export type BossEvent = 'sweepWindup' | 'sweep' | 'slamWindup' | 'slam' | 'recovered' | null;
+
+/** Phase 3 boss: the AI Farmer in Boss Mode. Two clearly telegraphed attacks. */
+export class Boss {
+  readonly model: FarmerModel;
+  readonly pos: P2 = { x: 0, z: 0 };
+  yaw = 0;
+  state: BossState = 'dormant';
+  hp: number = CONFIG.boss.maxHp;
+  /** Locked sweep direction. */
+  sweepYaw = 0;
+  /** Has the current attack already hit the player? */
+  attackLanded = false;
+  private timer = 0;
+  private cooldown = 0;
+  private walkPhase = 0;
+  private moving = 0;
+  private flinch = 0;
+  private push: P2 = { x: 0, z: 0 };
+  private readonly cone: VisionZone;
+  private readonly circle: VisionZone;
+
+  constructor() {
+    const B = CONFIG.boss;
+    this.model = createFarmer();
+    this.model.visor.visible = true;
+    this.model.root.scale.setScalar(B.scale);
+    // telegraphs live in world units, so undo the root scale
+    this.cone = new VisionZone(B.sweepRange / B.scale, B.sweepHalfAngle, 0xff2020, 0.3, 0.5);
+    this.circle = new VisionZone(B.slamRadius / B.scale, Math.PI, 0xff2020, 0.3, 0.5);
+    this.cone.mesh.position.y = 0.06;
+    this.circle.mesh.position.y = 0.07;
+    this.model.root.add(this.cone.mesh, this.circle.mesh);
+    this.reset();
+  }
+
+  get object(): THREE.Group {
+    return this.model.root;
+  }
+
+  get enraged(): boolean {
+    return this.hp / CONFIG.boss.maxHp < CONFIG.boss.enrageBelow;
+  }
+
+  get vulnerable(): boolean {
+    return this.state === 'vulnerable';
+  }
+
+  get alive(): boolean {
+    return this.state !== 'defeated';
+  }
+
+  reset(): void {
+    this.hp = CONFIG.boss.maxHp;
+    this.setState('dormant');
+    this.model.root.visible = false;
+    this.push = { x: 0, z: 0 };
+    this.flinch = 0;
+    this.model.root.rotation.set(0, 0, 0);
+  }
+
+  /** Appear and start powering up. */
+  spawn(x: number, z: number, yaw: number): void {
+    this.pos.x = x;
+    this.pos.z = z;
+    this.yaw = yaw;
+    this.model.root.visible = true;
+    this.setState('intro');
+    this.sync();
+  }
+
+  /** Begin fighting (after the intro cinematic). */
+  engage(): void {
+    this.cooldown = 0.8;
+    this.setState('chase');
+  }
+
+  nozzleWorld(out: THREE.Vector3): THREE.Vector3 {
+    return this.model.nozzle.getWorldPosition(out);
+  }
+
+  /** Is `p` inside the active pesticide sweep cone? */
+  sweepHits(p: P2): boolean {
+    return this.state === 'sweep' && inSector(this.pos, this.sweepYaw, CONFIG.boss.sweepRange, CONFIG.boss.sweepHalfAngle, p);
+  }
+
+  slamHits(p: P2): boolean {
+    return dist2D(this.pos, p) < CONFIG.boss.slamRadius;
+  }
+
+  /** Apply a punch. Returns damage dealt. */
+  takeHit(base: number, from: P2): number {
+    if (!this.alive || this.state === 'intro' || this.state === 'dormant') return 0;
+    const B = CONFIG.boss;
+    const dmg = Math.round(this.vulnerable ? base * CONFIG.human.vulnerableMultiplier : base);
+    this.hp = Math.max(0, this.hp - dmg);
+    const dx = this.pos.x - from.x;
+    const dz = this.pos.z - from.z;
+    const l = Math.hypot(dx, dz) || 1;
+    const p = (this.vulnerable ? B.vulnerablePush : B.punchPush) * 6;
+    this.push.x = (dx / l) * p;
+    this.push.z = (dz / l) * p;
+    this.flinch = 1;
+    if (this.hp <= 0) this.setState('defeated');
+    return dmg;
+  }
+
+  update(dt: number, player: P2): BossEvent {
+    const B = CONFIG.boss;
+    let ev: BossEvent = null;
+    this.timer += dt;
+    this.moving = 0;
+    const d = dist2D(this.pos, player);
+    const toPlayer = yawTo(this.pos, player);
+
+    switch (this.state) {
+      case 'dormant':
+        return null;
+      case 'intro':
+        this.yaw = dampAngle(this.yaw, toPlayer, 4, dt);
+        break;
+      case 'chase': {
+        this.cooldown -= dt;
+        this.yaw = dampAngle(this.yaw, toPlayer, 5, dt);
+        const reach = Math.max(B.slamPreferDist, B.sweepRange * 0.7);
+        if (d > B.slamPreferDist * 0.8) {
+          const step = Math.min(d - B.slamPreferDist * 0.8, (this.enraged ? B.enragedSpeed : B.speed) * dt);
+          this.pos.x += Math.sin(this.yaw) * step;
+          this.pos.z += Math.cos(this.yaw) * step;
+          this.moving = 1;
+        }
+        if (this.cooldown <= 0 && d < reach) {
+          // close -> slam; mid-range -> sweep; mix it up a little
+          const slam = d < B.slamPreferDist ? Math.random() < 0.75 : Math.random() < 0.2;
+          if (slam) {
+            this.setState('slamWindup');
+            ev = 'slamWindup';
+          } else {
+            this.sweepYaw = toPlayer;
+            this.yaw = toPlayer;
+            this.setState('sweepWindup');
+            ev = 'sweepWindup';
+          }
+        }
+        break;
+      }
+      case 'sweepWindup': {
+        // locked aim: a fair, readable telegraph
+        const pulse = 0.55 + Math.sin(this.timer * 28) * 0.45;
+        this.cone.setColor(0xff2020, pulse);
+        if (this.timer >= B.sweepWindup) {
+          this.setState('sweep');
+          ev = 'sweep';
+        }
+        break;
+      }
+      case 'sweep':
+        if (this.timer >= B.sweepTime) this.setState('sweepRecover');
+        break;
+      case 'sweepRecover':
+        if (this.timer >= B.sweepRecover) this.finishAttack();
+        break;
+      case 'slamWindup': {
+        this.yaw = turnToward(this.yaw, toPlayer, 2 * dt);
+        const pulse = 0.55 + Math.sin(this.timer * 28) * 0.45;
+        this.circle.setColor(0xff2020, pulse);
+        if (this.timer >= B.slamWindup) {
+          this.setState('vulnerable');
+          ev = 'slam';
+        }
+        break;
+      }
+      case 'vulnerable':
+        if (this.timer >= B.slamRecover) {
+          this.finishAttack();
+          ev = 'recovered';
+        }
+        break;
+      case 'defeated':
+        break;
+    }
+
+    // knockback slide
+    this.pos.x += this.push.x * dt;
+    this.pos.z += this.push.z * dt;
+    const decay = Math.exp(-8 * dt);
+    this.push.x *= decay;
+    this.push.z *= decay;
+    const lim = CONFIG.world.halfSize - 1;
+    this.pos.x = clamp(this.pos.x, -lim, lim);
+    this.pos.z = clamp(this.pos.z, -lim, lim);
+
+    this.animate(dt);
+    this.sync();
+    return ev;
+  }
+
+  private finishAttack(): void {
+    const B = CONFIG.boss;
+    this.cooldown = this.enraged ? B.enragedCooldown : B.attackCooldown;
+    this.setState('chase');
+  }
+
+  private setState(s: BossState): void {
+    this.state = s;
+    this.timer = 0;
+    this.attackLanded = false;
+    this.cone.mesh.visible = s === 'sweepWindup' || s === 'sweep';
+    this.circle.mesh.visible = s === 'slamWindup';
+    if (s === 'sweep') this.cone.setColor(0xffffff, 0.35);
+    this.cone.mesh.rotation.y = 0;
+  }
+
+  private animate(dt: number): void {
+    const m = this.model;
+    if (this.moving > 0) {
+      this.walkPhase += dt * 6;
+      const s = Math.sin(this.walkPhase);
+      m.legL.rotation.x = s * 0.5;
+      m.legR.rotation.x = -s * 0.5;
+    } else {
+      m.legL.rotation.x *= 0.8;
+      m.legR.rotation.x *= 0.8;
+    }
+    this.flinch = Math.max(0, this.flinch - dt * 6);
+    let armL = 0;
+    let armR = -1.1;
+    let lean = -this.flinch * 0.25;
+    let y = 1.25;
+    switch (this.state) {
+      case 'intro':
+        armL = -2.6 + Math.sin(this.timer * 20) * 0.1;
+        armR = -2.6 - Math.sin(this.timer * 20) * 0.1;
+        break;
+      case 'sweepWindup':
+        armR = -1.1 - (this.timer / CONFIG.boss.sweepWindup) * 0.5;
+        lean -= 0.1;
+        break;
+      case 'sweep':
+        armR = -1.5 + Math.sin(this.timer * 50) * 0.05;
+        break;
+      case 'slamWindup': {
+        const k = Math.min(1, this.timer / CONFIG.boss.slamWindup);
+        armL = armR = -2.9 * k;
+        lean = -0.25 * k;
+        y = 1.25 + k * 0.15;
+        break;
+      }
+      case 'vulnerable': {
+        // slumped over, dazed
+        armL = armR = -0.6;
+        lean = 0.55 + Math.sin(this.timer * 6) * 0.05;
+        y = 1.1;
+        m.head.rotation.z = Math.sin(this.timer * 7) * 0.3;
+        break;
+      }
+      case 'defeated':
+        armL = armR = -0.3;
+        lean = 0.9;
+        y = 0.9;
+        break;
+    }
+    if (this.state !== 'vulnerable') m.head.rotation.z = 0;
+    const r = Math.min(1, dt * 14);
+    m.armL.rotation.x += (armL - m.armL.rotation.x) * r;
+    m.armR.rotation.x += (armR - m.armR.rotation.x) * r;
+    m.torso.rotation.x += (lean - m.torso.rotation.x) * r;
+    m.torso.position.y += (y - m.torso.position.y) * r;
+    const vis = this.state === 'vulnerable' ? 0.6 + Math.sin(this.timer * 12) * 0.6 : 2.2 + Math.sin(this.timer * 8) * 0.6;
+    (m.visor.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.max(0.1, vis);
+    // cone is authored in local space; sweep direction is locked in world space
+    this.cone.mesh.rotation.y = this.sweepYaw - this.yaw;
+  }
+
+  private sync(): void {
+    this.model.root.position.set(this.pos.x, 0, this.pos.z);
+    this.model.root.rotation.y = this.yaw;
+  }
+}

@@ -21,12 +21,25 @@ export const CONFIG = {
   },
 
   run: {
-    /** Countdown in seconds. */
-    timeLimit: 150,
-    /** How many whole cabbages' worth of bites fill the Evolution Bar. */
-    cabbagesToEvolve: 10,
-    /** Bonus score per remaining second on victory. */
+    /** How many whole cabbages' worth of bites fill the Evolution Bar (Phase 1). */
+    cabbagesToEvolve: 9,
+    /** Victory time bonus: (parTime - elapsed) * timeBonusPerSecond, never negative. */
+    parTime: 420,
     timeBonusPerSecond: 5,
+    /** Score for each chicken cured / for defeating the boss. */
+    scorePerCure: 250,
+    scoreBossDefeat: 1500,
+  },
+
+  /** Discrete hearts per form (refilled on every evolution). */
+  hearts: {
+    caterpillar: 3,
+    butterfly: 3,
+    human: 5,
+    /** Invulnerability after losing a heart (seconds). */
+    invulnTime: 2,
+    /** Knockback strength when hit. */
+    knockback: 3.2,
   },
 
   player: {
@@ -34,7 +47,6 @@ export const CONFIG = {
     backSpeed: 1.6,
     turnSpeed: 3.4,
     radius: 0.35,
-    maxHp: 100,
     /** Invulnerability after escaping a chicken. */
     invulnTime: 2,
     hatchTime: 1.6,
@@ -44,8 +56,8 @@ export const CONFIG = {
 
   cabbage: {
     radius: 0.7,
-    /** Left-clicks needed to fully eat one cabbage. */
-    bitesToEat: 6,
+    /** Left-clicks needed to fully eat one cabbage (caterpillar). */
+    bitesToEat: 8,
     scorePerBite: 10,
     scoreFullBonus: 50,
     /** Minimum time between registered chomps (keeps mashing fair). */
@@ -56,6 +68,19 @@ export const CONFIG = {
     coverRange: 0.6,
     /** Cabbage visual/cover scale when it is on its last bite. */
     minScale: 0.4,
+  },
+
+  /** Phase 1 close-up eating mode. */
+  eating: {
+    /** Close-up camera offset: angle from the caterpillar's forward (radians), distance, height. */
+    camAngle: deg(62),
+    camDistance: 1.7,
+    camHeight: 0.75,
+    camLerp: 7,
+    /** Enemies closer than this trigger the red danger vignette. */
+    dangerRange: 8,
+    /** Minimum vignette strength while any enemy is alerted. */
+    alertedDanger: 0.65,
   },
 
   chicken: {
@@ -92,11 +117,11 @@ export const CONFIG = {
   },
 
   qte: {
-    duration: 3.0,
-    /** Gauge fill per Spacebar press (gauge is 0..1). */
-    fillPerPress: 0.085,
+    duration: 5.5,
+    /** Gauge fill per Spacebar press (gauge is 0..1) — ~24 presses with no decay. */
+    fillPerPress: 0.042,
     /** Gauge drain per second. */
-    decayPerSec: 0.22,
+    decayPerSec: 0.08,
     knockback: 3.2,
   },
 
@@ -125,7 +150,6 @@ export const CONFIG = {
     sprayTime: 1.3,
     sprayRange: 4.2,
     sprayHalfAngle: deg(26),
-    sprayDps: 55,
     windupTurnSpeed: 2.6,
     cooldown: 1.8,
     loseSightTime: 2.0,
@@ -138,10 +162,104 @@ export const CONFIG = {
     followLerp: 6,
     yawLerp: 4,
     fov: 55,
+    /** Phase 2 / 3 follow distances. */
+    butterflyDistance: 7.4,
+    butterflyHeight: 5.2,
+    humanDistance: 6.4,
+    humanHeight: 4.0,
   },
 
   evolve: {
-    duration: 4.8,
+    /** Caterpillar -> butterfly cinematic. */
+    duration: 3.4,
+    /** Butterfly -> human + boss power-up cinematic. */
+    humanDuration: 4.2,
+    /** Boss defeated -> victory screen. */
+    victoryDuration: 3.2,
+  },
+
+  /** Phase 2: butterfly. */
+  butterfly: {
+    speed: 5.6,
+    backSpeed: 3,
+    turnSpeed: 3.8,
+    hoverHeight: 1.1,
+    scale: 2.2,
+    radius: 0.4,
+    /** Cabbage bites per chomp (so ~3 clicks finish a cabbage). */
+    bitesPerChomp: 3,
+    eatRange: 0.9,
+    /** Eaten cabbages regrow after this many seconds (no softlocks). */
+    regrowTime: 7,
+    /** Extra mind-controlled chickens the AI deploys in Phase 2. */
+    extraRoutes: [
+      [
+        { x: -14.2, z: 0 },
+        { x: 14.2, z: 0 },
+        { x: 14.2, z: -12 },
+        { x: -14.2, z: -12 },
+      ],
+    ],
+    /** Reach (from chicken centre) at which a weapon click cures it. */
+    cureRange: 2.0,
+    cureCooldown: 0.4,
+  },
+
+  /** Phase 2 gacha roll when a cabbage is finished. */
+  gacha: {
+    saltChance: 0.55,
+    /** After this many salts in a row the next roll is a guaranteed weapon. */
+    pityAfterSalts: 2,
+    /** Cure charges per weapon (stacks up to maxCharges). */
+    chargesPerWeapon: 1,
+    maxCharges: 3,
+    saltScore: 15,
+    weaponScore: 60,
+    rollTime: 0.55,
+  },
+
+  /** Phase 3: human scientist. */
+  human: {
+    speed: 4.6,
+    strafeSpeed: 4.2,
+    backSpeed: 3.4,
+    radius: 0.45,
+    punchRange: 1.35,
+    punchCooldown: 0.32,
+    punchDamage: 8,
+    /** Damage multiplier while the boss is in its vulnerable recovery. */
+    vulnerableMultiplier: 2.5,
+    hitstop: 0.06,
+    hitstopHeavy: 0.12,
+  },
+
+  /** Phase 3: AI Farmer boss. */
+  boss: {
+    maxHp: 240,
+    radius: 0.7,
+    scale: 1.15,
+    speed: 2.3,
+    enragedSpeed: 2.9,
+    /** Below this HP fraction the boss attacks more often. */
+    enrageBelow: 0.5,
+    introTime: 1.2,
+    /** Pause between attacks. */
+    attackCooldown: 1.5,
+    enragedCooldown: 0.9,
+    sweepWindup: 0.7,
+    sweepTime: 0.9,
+    sweepRange: 5.2,
+    sweepHalfAngle: deg(32),
+    sweepRecover: 0.6,
+    slamWindup: 0.75,
+    slamRadius: 2.9,
+    /** Vulnerable recovery window after a slam. */
+    slamRecover: 1.2,
+    /** Boss prefers the slam when the player is this close. */
+    slamPreferDist: 2.6,
+    /** Knockback the boss takes per punch (units). */
+    punchPush: 0.25,
+    vulnerablePush: 0.55,
   },
 
   /** Delay between the losing event and the Game Over screen. */

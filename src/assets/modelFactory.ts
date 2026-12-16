@@ -212,6 +212,10 @@ export interface ChickenModel {
   legR: THREE.Group;
   /** Where a grabbed caterpillar is held. */
   beak: THREE.Object3D;
+  /** Mind-control glow (hidden once cured). */
+  aura: THREE.Group;
+  /** Per-instance eye material (glows red while mind-controlled). */
+  eyeMat: THREE.MeshStandardMaterial;
 }
 
 export function createChicken(): ChickenModel {
@@ -251,8 +255,9 @@ export function createChicken(): ChickenModel {
   const wattle = mesh(ico(0.06, 0), red, 0, -0.14, 0.2);
   wattle.scale.set(0.8, 1.4, 0.8);
   head.add(wattle);
+  const eyeMat = ownMat(PALETTE.black);
   for (const s of [-1, 1]) {
-    head.add(mesh(ico(0.04, 0), mat(PALETTE.black, { rough: 0.3 }), 0.15 * s, 0.06, 0.16));
+    head.add(mesh(ico(0.045, 0), eyeMat, 0.15 * s, 0.06, 0.16));
   }
   const beakHold = new THREE.Object3D();
   beakHold.position.set(0, -0.1, 0.42);
@@ -272,7 +277,32 @@ export function createChicken(): ChickenModel {
   const legR = mkLeg(-1);
 
   enableShadows(root);
-  return { root, bodyPivot, head, wingL, wingR, legL, legR, beak: beakHold };
+
+  // Mind-control aura: translucent purple shell + spinning ground ring (no shadows).
+  const aura = new THREE.Group();
+  const glow = new THREE.MeshBasicMaterial({
+    color: 0xb04cff,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const shell = mesh(ico(0.75, 1), glow, 0, 0.85, 0);
+  shell.scale.set(1, 1.05, 1.15);
+  aura.add(shell);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xff3df0,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const ring = new THREE.Mesh(cached('auraRing', () => new THREE.RingGeometry(0.62, 0.78, 6)), ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  aura.add(ring);
+  root.add(aura);
+  return { root, bodyPivot, head, wingL, wingR, legL, legR, beak: beakHold, aura, eyeMat };
 }
 
 // ---------------------------------------------------------------------------
@@ -288,6 +318,8 @@ export interface FarmerModel {
   armR: THREE.Group;
   /** Spray origin at the tip of the sprayer wand. */
   nozzle: THREE.Object3D;
+  /** Glowing red AI visor (Boss Mode only). */
+  visor: THREE.Mesh;
 }
 
 export function createFarmer(): FarmerModel {
@@ -329,6 +361,15 @@ export function createFarmer(): FarmerModel {
   head.add(mesh(cyl(0.62, 0.62, 0.06, 10), mat(PALETTE.straw), 0, 0.27, 0));
   head.add(mesh(cyl(0.3, 0.34, 0.3, 8), mat(PALETTE.straw), 0, 0.42, 0));
   head.add(mesh(cyl(0.345, 0.345, 0.08, 8), mat(PALETTE.red), 0, 0.32, 0));
+  const visor = mesh(
+    box(0.56, 0.12, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 2.2, flatShading: true }),
+    0,
+    0.08,
+    0.26,
+  );
+  visor.visible = false;
+  head.add(visor);
 
   const mkArm = (s: number) => {
     const a = new THREE.Group();
@@ -354,7 +395,7 @@ export function createFarmer(): FarmerModel {
   armR.add(wand);
 
   enableShadows(root);
-  return { root, torso, head, legL, legR, armL, armR, nozzle };
+  return { root, torso, head, legL, legR, armL, armR, nozzle, visor };
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +477,99 @@ export function createButterfly(): ButterflyModel {
   }
   enableShadows(root);
   return { root, wingL, wingR };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 2 weapon: purifying wand
+// ---------------------------------------------------------------------------
+export interface WandModel {
+  root: THREE.Group;
+  /** Glowing crystal at the tip (pulsed by gameplay). */
+  gem: THREE.Mesh;
+  gemMat: THREE.MeshStandardMaterial;
+}
+
+export function createWand(): WandModel {
+  const root = new THREE.Group();
+  const stick = mesh(cyl(0.025, 0.035, 0.5, 5), mat(0x8a5a35), 0, 0.25, 0);
+  root.add(stick);
+  root.add(mesh(cyl(0.05, 0.05, 0.05, 6), mat(PALETTE.yellow, { emissive: 0x554400 }), 0, 0.5, 0));
+  const gemMat = new THREE.MeshStandardMaterial({ color: 0x9ff7ff, emissive: 0x40e0ff, emissiveIntensity: 1.6, flatShading: true });
+  const gem = mesh(cached('wandGem', () => new THREE.OctahedronGeometry(0.11, 0)), gemMat, 0, 0.64, 0);
+  root.add(gem);
+  return { root, gem, gemMat };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 3: human scientist (lab coat)
+// ---------------------------------------------------------------------------
+export interface HumanModel {
+  root: THREE.Group;
+  torso: THREE.Group;
+  head: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+}
+
+export function createHuman(): HumanModel {
+  const root = new THREE.Group();
+  const coat = mat(0xf4f6fa);
+  const pants = mat(0x3b4456);
+  const shoe = mat(0x2a2a2a);
+  const skin = mat(0xe8b48c);
+  const hair = mat(0x4a2f1f);
+
+  const mkLeg = (s: number) => {
+    const l = new THREE.Group();
+    l.position.set(0.15 * s, 0.85, 0);
+    l.add(mesh(box(0.22, 0.72, 0.24), pants, 0, -0.38, 0));
+    l.add(mesh(box(0.24, 0.14, 0.34), shoe, 0, -0.8, 0.05));
+    root.add(l);
+    return l;
+  };
+  const legL = mkLeg(1);
+  const legR = mkLeg(-1);
+
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.85, 0);
+  root.add(torso);
+  torso.add(mesh(box(0.6, 0.72, 0.36), coat, 0, 0.36, 0));
+  // coat tails + shirt/tie
+  torso.add(mesh(box(0.62, 0.3, 0.38), coat, 0, -0.08, 0));
+  torso.add(mesh(box(0.2, 0.5, 0.02), mat(0x7fc8f0), 0, 0.42, 0.185));
+  torso.add(mesh(box(0.07, 0.36, 0.02), mat(PALETTE.red), 0, 0.42, 0.2));
+  // pocket + pen
+  torso.add(mesh(box(0.14, 0.1, 0.02), mat(0xdfe3ea), 0.17, 0.5, 0.185));
+  torso.add(mesh(box(0.025, 0.12, 0.025), mat(0x3a6fd8), 0.15, 0.58, 0.195));
+
+  const head = new THREE.Group();
+  head.position.set(0, 0.98, 0);
+  torso.add(head);
+  head.add(mesh(box(0.38, 0.4, 0.36), skin, 0, 0, 0));
+  head.add(mesh(box(0.42, 0.14, 0.4), hair, 0, 0.22, -0.01));
+  head.add(mesh(box(0.42, 0.26, 0.1), hair, 0, 0.08, -0.17));
+  // glasses
+  const lens = mat(0x222222, { rough: 0.3 });
+  for (const s of [-1, 1]) {
+    head.add(mesh(box(0.12, 0.09, 0.02), mat(0xbfefff, { rough: 0.1, emissive: 0x113344 }), 0.09 * s, 0.04, 0.19));
+    head.add(mesh(box(0.04, 0.04, 0.02), lens, 0.09 * s, 0.04, 0.2));
+  }
+  head.add(mesh(box(0.08, 0.02, 0.02), lens, 0, 0.06, 0.19));
+
+  const mkArm = (s: number) => {
+    const a = new THREE.Group();
+    a.position.set(0.4 * s, 0.66, 0);
+    a.add(mesh(box(0.17, 0.6, 0.19), coat, 0, -0.28, 0));
+    a.add(mesh(box(0.17, 0.16, 0.17), skin, 0, -0.64, 0)); // fist
+    torso.add(a);
+    return a;
+  };
+  const armL = mkArm(1);
+  const armR = mkArm(-1);
+  enableShadows(root);
+  return { root, torso, head, legL, legR, armL, armR };
 }
 
 // ---------------------------------------------------------------------------

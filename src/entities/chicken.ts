@@ -19,6 +19,7 @@ export interface ChickenTarget {
 
 const COLOR_CALM = 0xffe066;
 const COLOR_ALERT = 0xff5a3c;
+const NO_TARGET: ChickenTarget = { pos: { x: 9999, z: 9999 }, visible: false, grabbable: false };
 
 /** Ground-level hunter: patrols rows, sees in a forward cone blocked by cabbages. */
 export class Chicken {
@@ -34,6 +35,11 @@ export class Chicken {
   private lastSeen: P2 = { x: 0, z: 0 };
   private walkPhase = 0;
   private moving = 0;
+  private auraT = Math.random() * 10;
+  /** Purified by the butterfly's weapon: friendly forever, never attacks. */
+  cured = false;
+  /** Inactive chickens are hidden and skipped (Phase 2 reinforcements). */
+  active = true;
 
   constructor(private readonly route: readonly P2[]) {
     this.model = createChicken();
@@ -60,6 +66,8 @@ export class Chicken {
     this.state = 'patrol';
     this.timer = 0;
     this.sightLost = 0;
+    this.cured = false;
+    this.setMindControl(true);
     this.zone.mesh.visible = true;
     this.zone.setColor(COLOR_CALM);
     this.model.head.rotation.set(0, 0, 0);
@@ -67,9 +75,32 @@ export class Chicken {
     this.sync();
   }
 
+  setActive(on: boolean): void {
+    this.active = on;
+    this.model.root.visible = on;
+  }
+
+  /** Purify: drop the aura, stop hunting, wander happily. */
+  cure(): void {
+    this.cured = true;
+    this.setMindControl(false);
+    this.setState('patrol');
+  }
+
+  /** Is this chicken still a threat? */
+  get hostile(): boolean {
+    return this.active && !this.cured;
+  }
+
+  private setMindControl(on: boolean): void {
+    this.model.aura.visible = on;
+    this.model.eyeMat.color.setHex(on ? 0xff2a2a : 0x222222);
+    this.model.eyeMat.emissive.setHex(on ? 0xff1010 : 0x000000);
+  }
+
   /** Can this chicken currently see the target? */
   canSee(t: ChickenTarget, cabbages: readonly Cabbage[], wide = false): boolean {
-    if (!t.visible) return false;
+    if (!t.visible || !this.hostile) return false;
     const C = CONFIG.chicken;
     const range = wide ? C.visionRange * 1.35 : C.visionRange;
     const half = wide ? Math.PI : C.visionHalfAngle;
@@ -80,7 +111,7 @@ export class Chicken {
   /** Target inside the vision cone (ignoring cabbage cover). */
   inView(t: ChickenTarget): boolean {
     const C = CONFIG.chicken;
-    return t.visible && this.watching && inSector(this.pos, this.yaw, C.visionRange, C.visionHalfAngle, t.pos);
+    return t.visible && this.hostile && this.watching && inSector(this.pos, this.yaw, C.visionRange, C.visionHalfAngle, t.pos);
   }
 
   /** Is the chicken's vision currently active (for "Hidden" checks)? */
@@ -90,6 +121,14 @@ export class Chicken {
 
   update(dt: number, target: ChickenTarget, cabbages: readonly Cabbage[]): ChickenEvent {
     const C = CONFIG.chicken;
+    if (!this.active) return null;
+    if (this.cured) target = NO_TARGET;
+    this.auraT += dt;
+    if (this.model.aura.visible) {
+      const k = 1 + Math.sin(this.auraT * 5) * 0.06;
+      this.model.aura.scale.set(k, k, k);
+      this.model.aura.rotation.y = this.auraT * 1.5;
+    }
     let event: ChickenEvent = null;
     this.timer += dt;
     this.moving = 0;
@@ -184,7 +223,7 @@ export class Chicken {
     this.timer = 0;
     const alert = s === 'alert' || s === 'chase' || s === 'grabbing' || s === 'eating';
     this.zone.setColor(alert ? COLOR_ALERT : COLOR_CALM, s === 'search' ? 0.7 : 1);
-    this.zone.mesh.visible = s !== 'stunned' && s !== 'grabbing' && s !== 'eating';
+    this.zone.mesh.visible = !this.cured && s !== 'stunned' && s !== 'grabbing' && s !== 'eating';
     if (s !== 'peck') this.model.head.rotation.x = 0;
   }
 

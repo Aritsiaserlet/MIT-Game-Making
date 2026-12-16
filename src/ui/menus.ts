@@ -1,6 +1,6 @@
 import { ICONS } from './icons';
 
-export const TAGLINE = 'Surviving to fly free is saving your own world.';
+export const TAGLINE = 'Survive. Evolve. Save the world.';
 
 export interface MenuHandlers {
   onPlay: () => void;
@@ -24,14 +24,17 @@ export class Menus {
         <div class="logo">${ICONS.caterpillar}</div>
         <h1>Save My World</h1>
         <p class="tagline">${TAGLINE}</p>
-        <p class="story">You are a tiny caterpillar on a big farm. Eat cabbages to grow into a butterfly —
-        but every cabbage you eat is one less place to hide.</p>
+        <p class="story">A rogue <b>AI Farmer</b> turned you — a scientist — into a caterpillar and mind-controlled the chickens.
+        Eat to evolve into a butterfly, cure the chickens, then become human again and punch the AI out!</p>
+        <ol class="phases">
+          <li><b>Caterpillar</b> — sneak &amp; eat cabbages</li>
+          <li><b>Butterfly</b> — find weapons, cure chickens</li>
+          <li><b>Human</b> — fistfight the AI Farmer</li>
+        </ol>
         <ul class="controls">
-          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Crawl &amp; turn</li>
-          <li><kbd>Left-Click</kbd> rapidly to chomp a nearby cabbage</li>
-          <li>Hide <b>behind</b> cabbages to block the chicken’s and farmer’s view</li>
-          <li>Grabbed by the chicken? Mash <kbd>Space</kbd>!</li>
-          <li>Dodge the farmer’s pesticide mist after his <b>!</b> warning</li>
+          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>Left-Click</kbd> Eat / Cure / Punch</li>
+          <li>Grabbed by a chicken? Mash <kbd>Space</kbd>!</li>
+          <li>Hide <b>behind</b> cabbages · dodge anything glowing <b style="color:#d0301f">red</b></li>
         </ul>
         <button class="btn primary play">Play</button>
       </div>`,
@@ -47,10 +50,11 @@ export class Menus {
       parent,
       'victory-screen',
       `<div class="card small">
-        <div class="logo">${ICONS.butterfly}</div>
-        <h2>You Flew Free!</h2>
-        <p class="tagline">${TAGLINE}</p>
+        <div class="logo">${ICONS.human}</div>
+        <h2>WORLD SAVED!</h2>
+        <p class="tagline">The AI Farmer is offline. The chickens are free. Humanity lives on.</p>
         <div class="stats"></div>
+        <div class="phase-summary"></div>
         <button class="btn primary restart">Play Again</button></div>`,
     );
     this.gameover = this.overlay(
@@ -60,7 +64,8 @@ export class Menus {
         <h2>Game Over</h2>
         <p class="reason"></p>
         <div class="stats"></div>
-        <p class="tagline">Every caterpillar deserves another try.</p>
+        <div class="phase-summary"></div>
+        <p class="tagline">Humanity is counting on you — try again!</p>
         <button class="btn primary restart">Play Again</button></div>`,
     );
     this.title.querySelector('.play')!.addEventListener('click', h.onPlay);
@@ -91,18 +96,31 @@ export class Menus {
     this.pause.classList.toggle('show', v);
   }
 
-  showVictory(score: number, time: number, cabbages: number): void {
+  showVictory(s: RunSummary): void {
     this.hideAll();
-    this.victory.querySelector('.stats')!.innerHTML = statsHtml(score, time, cabbages);
+    this.victory.querySelector('.stats')!.innerHTML = statsHtml(s);
+    this.victory.querySelector('.phase-summary')!.innerHTML = summaryHtml(s, true);
     this.victory.classList.add('show');
   }
 
-  showGameOver(reason: string, score: number, time: number, cabbages: number): void {
+  showGameOver(reason: string, s: RunSummary): void {
     this.hideAll();
     this.gameover.querySelector('.reason')!.textContent = reason;
-    this.gameover.querySelector('.stats')!.innerHTML = statsHtml(score, time, cabbages);
+    this.gameover.querySelector('.stats')!.innerHTML = statsHtml(s);
+    this.gameover.querySelector('.phase-summary')!.innerHTML = summaryHtml(s, false);
     this.gameover.classList.add('show');
   }
+}
+
+export interface RunSummary {
+  score: number;
+  time: number;
+  stage: 1 | 2 | 3;
+  cabbages: number;
+  cured: number;
+  chickens: number;
+  salts: number;
+  weapons: number;
 }
 
 function fmt(t: number): string {
@@ -110,8 +128,21 @@ function fmt(t: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function statsHtml(score: number, time: number, cabbages: number): string {
-  return `<div><span>Score</span><b>${score}</b></div>
-    <div><span>Time</span><b>${fmt(time)}</b></div>
-    <div><span>Cabbages eaten</span><b>${cabbages}</b></div>`;
+function statsHtml(s: RunSummary): string {
+  return `<div><span>Score</span><b>${s.score}</b></div>
+    <div><span>Time</span><b>${fmt(s.time)}</b></div>
+    <div><span>Phase reached</span><b>${s.stage} / 3</b></div>`;
+}
+
+function summaryHtml(s: RunSummary, won: boolean): string {
+  const row = (n: number, name: string, detail: string) => {
+    const cls = n < s.stage || won ? 'done' : n === s.stage ? 'current' : 'locked';
+    const mark = cls === 'done' ? '✔' : cls === 'current' ? '✖' : '·';
+    return `<li class="${cls}"><span>${mark}</span><b>Phase ${n}: ${name}</b><em>${detail}</em></li>`;
+  };
+  return `<ul>
+    ${row(1, 'Caterpillar', `${s.cabbages} cabbages eaten`)}
+    ${row(2, 'Butterfly', s.stage >= 2 ? `${s.cured}/${s.chickens} chickens cured · ${s.weapons} weapons · ${s.salts} salt` : '—')}
+    ${row(3, 'Human', won ? 'AI Farmer defeated!' : s.stage === 3 ? 'AI Farmer still standing' : '—')}
+  </ul>`;
 }
