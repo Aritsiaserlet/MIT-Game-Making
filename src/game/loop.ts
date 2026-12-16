@@ -98,6 +98,8 @@ export class Game {
   /** Cabbage in reach (Phase 1/2) / being eaten in close-up mode. */
   private targetCabbage: Cabbage | null = null;
   private cureTarget: Chicken | null = null;
+  /** Chicken the bat is currently swinging at (resolved on the impact frame), null = swinging at air. */
+  private swingTarget: Chicken | null = null;
   private gacha: { t: number; blips: number } | null = null;
   /** Delay before the Phase 3 cinematic once the last chicken is cured. */
   private pendingStage3 = -1;
@@ -233,6 +235,7 @@ export class Game {
     this.boss.object.rotation.set(0, 0, 0);
     this.targetCabbage = null;
     this.cureTarget = null;
+    this.swingTarget = null;
     this.gacha = null;
     this.pendingStage3 = -1;
     this.shownFirstEatHint = false;
@@ -786,14 +789,12 @@ export class Game {
     this.targetCabbage = this.gacha ? null : this.nearestCabbage(this.fly.pos, B.radius, B.eatRange);
 
     if (this.input.consumeClicks() > 0) {
-      if (this.cureTarget && this.cureCd <= 0) this.hitChicken(this.cureTarget);
+      if (this.cureTarget && this.cureCd <= 0 && !this.fly.swinging) this.swingBat(this.cureTarget);
       else if (this.targetCabbage && this.biteCd <= 0) this.chompButterfly(this.targetCabbage);
-      else if (this.run.weaponCharges > 0 && this.cureCd <= 0) {
-        this.fly.strike();
-        sfx.whiff();
-        this.cureCd = 0.2;
-      }
+      else if (this.run.weaponCharges > 0 && this.cureCd <= 0 && !this.fly.swinging) this.swingBat(null);
     }
+    // the bat comes down this frame: hit the chicken if it's still in reach, otherwise a free whiff
+    if (this.fly.takeImpact()) this.resolveBatImpact();
 
     this.updateEnemies(dt);
     if (this.phase !== 'playing') return;
@@ -923,18 +924,47 @@ export class Game {
     this.applyStageUi();
   }
 
-  /** Weapon strike on a mind-controlled chicken: knockback + stagger until its last hit point, then cure. */
+  /** Click with a weapon: the bat pops out and swings. The hit itself lands in resolveBatImpact(). */
+  private swingBat(target: Chicken | null): void {
+    if (!this.fly.strike()) return;
+    this.swingTarget = target;
+    // no new swing until this one has shrunk away
+    this.cureCd = Math.max(target ? CONFIG.butterfly.cureCooldown : 0, ButterflyPlayer.swingDuration());
+    sfx.whiff();
+  }
+
+  private resolveBatImpact(): void {
+    const B = CONFIG.butterfly;
+    const ch = this.swingTarget;
+    this.swingTarget = null;
+    if (ch && ch.hostile && this.run.weaponCharges > 0 && dist2D(ch.pos, this.fly.pos) < B.cureRange + B.bat.reachSlack) {
+      this.hitChicken(ch);
+      return;
+    }
+    // whiffed (no chicken / it got away): show the swing, keep the charge
+    const tip = this.fly.batTip(this.tmpV);
+    sfx.whiff();
+    this.addShake(0.04);
+    this.effects.wave(tip, { color: 0xfff6c8, from: 0.1, to: 0.9, life: 0.18, billboard: true, opacity: 0.5 });
+    this.particles.burst(tip, { count: 6, color: 0xffe680, speed: 2, up: 1, size: 0.05, life: 0.35, gravity: 3 });
+  }
+
+  /** Bat strike on a mind-controlled chicken: knockback + stagger until its last hit point, then cure. */
   private hitChicken(ch: Chicken): void {
     const B = CONFIG.butterfly;
-    this.cureCd = B.cureCooldown;
-    this.fly.strike();
+    this.cureCd = Math.max(this.cureCd, 0.1);
     this.run.weaponCharges--;
+    // BONK! — heavy thwack + ground shock ring on every connecting swing
+    sfx.bonk();
+    const shockY = 0.06;
+    this.effects.wave(this.tmpV.set(ch.pos.x, shockY, ch.pos.z), { color: 0xffe680, from: 0.3, to: 2.2, life: 0.35 });
+    this.effects.wave(this.tmpV.set(ch.pos.x, 1.2, ch.pos.z), { color: 0xffffff, from: 0.2, to: 1.6, life: 0.22, billboard: true });
+    this.floats.spawn(this.tmpV.set(ch.pos.x + 0.3, 2.6, ch.pos.z), 'BONK!', 'dmg', 0.7, 1.3);
     if (ch.takeHit(this.fly.pos)) {
       this.cureChicken(ch);
       return;
     }
     this.run.score += 20;
-    sfx.punch(false);
     sfx.zap();
     this.hitStop(B.hitStop);
     this.addShake(B.hitShake);
@@ -1227,6 +1257,7 @@ export class Game {
     sfx.setMusic(0);
     this.targetCabbage = null;
     this.cureTarget = null;
+    this.swingTarget = null;
     this.cat.speed = 0;
     this.setPhase('dying');
     this.hud.setStealth(false, false);
@@ -1283,6 +1314,8 @@ export class Game {
     this.setPhase('evolving');
     this.targetCabbage = null;
     this.cureTarget = null;
+    this.swingTarget = null;
+    this.fly.cancelSwing();
     this.gacha = null;
     this.pendingStage3 = -1;
     this.hud.setStealth(false, false);

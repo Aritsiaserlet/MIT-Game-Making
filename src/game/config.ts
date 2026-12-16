@@ -215,6 +215,34 @@ export const CONFIG = {
     chickenOneShot: true,
     /** Feeding animation length (s) after each chomp on a cabbage. */
     feedTime: 0.5,
+    /**
+     * ▶ Pop-out spiked bat (Phase 2 weapon). Hidden while flying; on click it pops out,
+     * smashes down, then shrinks away. Units are butterfly-local (the butterfly is ~1.5 wide
+     * before ×scale). Angles are rotation.x of the bat: 0 = straight up, π/2 = pointing forward,
+     * > π/2 = pointing forward-and-down.
+     */
+    bat: {
+      /** Wrist→tip length (butterfly is 1.5 wide -> comically oversized). */
+      size: 1.75,
+      /** Wrist position: x < 0 = butterfly's right, y = up, z = forward. */
+      offset: { x: -0.5, y: 0.12, z: 0.3 },
+      /** Yaw (rad) turning the bat in toward the centre line so the tip lands in front. */
+      yaw: 0.28,
+      /** Wind-up angle (tip up, leaning back) and the smash angle (tip forward-down into the chicken). */
+      windupAngle: -0.45,
+      smashAngle: 1.95,
+      /** Sideways tilt (rad, rotation.z) for a bit of a diagonal chop. */
+      roll: -0.2,
+      /** Timeline (s): pop + wind-up -> smash -> hold + shrink. Total ≈ 0.35 s. */
+      popTime: 0.08,
+      smashTime: 0.12,
+      holdTime: 0.05,
+      shrinkTime: 0.1,
+      /** Pop scale overshoot (0 -> popOvershoot -> 1). */
+      popOvershoot: 1.15,
+      /** A swing still connects if the chicken drifted this far past cureRange during the wind-up. */
+      reachSlack: 0.6,
+    },
   },
 
   /** Phase 2 gacha roll when a cabbage is finished. */

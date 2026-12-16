@@ -534,24 +534,82 @@ function proceduralButterfly(): ButterflyModel {
 }
 
 // ---------------------------------------------------------------------------
-// Phase 2 weapon: purifying wand
+// Phase 2 weapon: hand + spiked baseball bat (`butterfly bat.glb`)
 // ---------------------------------------------------------------------------
-export interface WandModel {
+/**
+ * ▶ BAT PIVOT TUNING — where the wrist (pivot) and the barrel tip sit inside the GLB, as fractions
+ * of its bounding box (x: 0 = min .. 1 = max, y: 0 = bottom .. 1 = top, z is always centred).
+ * Measured from `butterfly bat.glb`: skin-coloured hand/wrist at the bottom, grey spiked barrel at the
+ * top, leaning ~25° toward +X. The bat is re-centred so the wrist is the origin and the
+ * wrist→tip line points straight along +Y (length 1). Change these if you swap the model.
+ */
+const BAT_GRIP = { x: 0.29, y: 0.02 };
+const BAT_TIP = { x: 0.8, y: 0.88 };
+/** ▶ Extra spin (radians) around the bat's own axis, e.g. to turn the knuckles toward the camera. */
+const BAT_ROLL = 0;
+
+export interface BatModel {
+  /** Pivot at the wrist. Bat points along local +Y (rotation.x = +π/2 points it forward, +Z). */
   root: THREE.Group;
-  /** Glowing crystal at the tip (pulsed by gameplay). */
-  gem: THREE.Mesh;
-  gemMat: THREE.MeshStandardMaterial;
 }
 
-export function createWand(): WandModel {
+export function createBatWeapon(): BatModel {
   const root = new THREE.Group();
-  const stick = mesh(cyl(0.025, 0.035, 0.5, 5), mat(0x8a5a35), 0, 0.25, 0);
-  root.add(stick);
-  root.add(mesh(cyl(0.05, 0.05, 0.05, 6), mat(PALETTE.yellow, { emissive: 0x554400 }), 0, 0.5, 0));
-  const gemMat = new THREE.MeshStandardMaterial({ color: 0x9ff7ff, emissive: 0x40e0ff, emissiveIntensity: 1.6, flatShading: true });
-  const gem = mesh(cached('wandGem', () => new THREE.OctahedronGeometry(0.11, 0)), gemMat, 0, 0.64, 0);
-  root.add(gem);
-  return { root, gem, gemMat };
+  root.name = 'batPivot';
+  root.rotation.order = 'YXZ'; // pitch (swing) first, then yaw toward the centre line
+  const roll = new THREE.Group();
+  roll.rotation.y = BAT_ROLL;
+  root.add(roll);
+  roll.add(glbBat() ?? proceduralBat());
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.frustumCulled = false; // it pops in at scale 0 -> bounds would cull it on the first frames
+  });
+  return { root };
+}
+
+/** The GLB re-centred on the wrist and straightened along +Y, normalized to length 1. */
+function glbBat(): THREE.Object3D | null {
+  const inst = instantiate('bat');
+  if (!inst) return null;
+  const b = inst.box;
+  const w = b.max.x - b.min.x;
+  const h = b.max.y - b.min.y;
+  const cz = (b.min.z + b.max.z) / 2;
+  const grip = new THREE.Vector3(b.min.x + w * BAT_GRIP.x, b.min.y + h * BAT_GRIP.y, cz);
+  const tip = new THREE.Vector3(b.min.x + w * BAT_TIP.x, b.min.y + h * BAT_TIP.y, cz);
+  const axis = tip.clone().sub(grip);
+  const len = axis.length() || 1;
+  // offset (wrist -> origin) -> tilt (lean -> +Y) -> scale (length -> 1)
+  inst.root.position.copy(grip).negate();
+  const tilt = new THREE.Group();
+  tilt.quaternion.setFromUnitVectors(axis.normalize(), new THREE.Vector3(0, 1, 0));
+  tilt.add(inst.root);
+  const norm = new THREE.Group();
+  norm.scale.setScalar(1 / len);
+  norm.add(tilt);
+  return norm;
+}
+
+/** Fallback if the GLB is missing: chunky fist + wooden bat with nail spikes (length 1 along +Y). */
+function proceduralBat(): THREE.Group {
+  const g = new THREE.Group();
+  const skin = mat(0xe8b48c);
+  g.add(mesh(ico(0.09, 0), skin, 0, 0.1, 0));
+  g.add(mesh(cyl(0.03, 0.025, 0.4, 6), mat(0x8a5a35), 0, 0.3, 0));
+  g.add(mesh(cyl(0.085, 0.04, 0.5, 7), mat(0xa8743f), 0, 0.72, 0));
+  const spike = mat(0x9aa0a8, { rough: 0.4 });
+  for (let i = 0; i < 10; i++) {
+    const a = i * 2.4;
+    const y = 0.6 + (i % 5) * 0.08;
+    const s = mesh(cone(0.02, 0.09, 4), spike, Math.cos(a) * 0.08, y, Math.sin(a) * 0.08);
+    s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+    g.add(s);
+  }
+  return g;
 }
 
 // ---------------------------------------------------------------------------

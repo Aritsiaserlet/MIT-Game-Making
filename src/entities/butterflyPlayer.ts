@@ -1,13 +1,45 @@
 import * as THREE from 'three';
-import { createButterfly, createWand, type ButterflyModel, type WandModel } from '../assets/modelFactory';
+import { createBatWeapon, createButterfly, type BatModel, type ButterflyModel } from '../assets/modelFactory';
 import { CONFIG } from '../game/config';
 import { clamp, wrapAngle, yawTo, type P2 } from '../game/collision';
 import type { Input } from '../game/input';
 
-/** Phase 2 player form: a hovering butterfly that can carry a purifying wand. */
+/** Soft round glow texture shared by every aura sprite. */
+let glowTex: THREE.Texture | null = null;
+function glowTexture(): THREE.Texture {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  glowTex = new THREE.CanvasTexture(c);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  return glowTex;
+}
+
+const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/**
+ * Phase 2 player form: a hovering butterfly. When armed it glows gold; on a strike a giant hand with a
+ * spiked baseball bat pops out, smashes down and shrinks away again (CONFIG.butterfly.bat).
+ */
 export class ButterflyPlayer {
   readonly model: ButterflyModel;
-  readonly wand: WandModel;
+  readonly bat: BatModel;
+  /** Gold "armed" glow around the butterfly. */
+  private readonly aura: THREE.Sprite;
+  private readonly auraMat: THREE.SpriteMaterial;
+  private auraLevel = 0;
+  /** Bat swing clock (s since the click), -1 = not swinging. */
+  private swingT = -1;
+  private impactFired = false;
+  private impactPending = false;
   readonly pos: P2 = { x: 0, z: 0 };
   yaw = 0;
   speed = 0;
@@ -16,7 +48,6 @@ export class ButterflyPlayer {
   scripted = false;
   private push: P2 = { x: 0, z: 0 };
   private turn = 0;
-  private swing = 0;
   private chomp = 0;
   /** Feeding envelope 0..1 (held while chomping, eases out after the last bite). */
   private feed = 0;
@@ -28,13 +59,21 @@ export class ButterflyPlayer {
 
   constructor() {
     this.model = createButterfly();
-    this.wand = createWand();
-    // hang the wand under the body, angled forward
-    this.wand.root.scale.setScalar(0.55);
-    this.wand.root.position.set(0.12, -0.06, 0.1);
-    this.wand.root.rotation.x = 1.1;
-    this.model.root.add(this.wand.root);
-    this.wand.root.visible = false;
+    this.bat = createBatWeapon();
+    this.bat.root.visible = false;
+    this.model.root.add(this.bat.root);
+    this.auraMat = new THREE.SpriteMaterial({
+      map: glowTexture(),
+      color: 0xffd54a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.aura = new THREE.Sprite(this.auraMat);
+    this.aura.scale.setScalar(2.1);
+    this.aura.visible = false;
+    this.model.root.add(this.aura);
     this.model.root.visible = false;
   }
 
@@ -49,7 +88,12 @@ export class ButterflyPlayer {
     this.speed = 0;
     this.invuln = 0;
     this.push = { x: 0, z: 0 };
-    this.swing = 0;
+    this.swingT = -1;
+    this.impactFired = false;
+    this.impactPending = false;
+    this.bat.root.visible = false;
+    this.auraLevel = 0;
+    this.aura.visible = false;
     this.chomp = 0;
     this.feed = 0;
     this.feedHold = 0;
@@ -92,8 +136,100 @@ export class ButterflyPlayer {
     /* invulnerability blink + HUD flash are the feedback */
   }
 
-  strike(): void {
-    this.swing = 1;
+  /** Total length of one bat swing (s). */
+  static swingDuration(): number {
+    const T = CONFIG.butterfly.bat;
+    return T.popTime + T.smashTime + T.holdTime + T.shrinkTime;
+  }
+
+  /** Is the bat currently out? */
+  get swinging(): boolean {
+    return this.swingT >= 0;
+  }
+
+  /** Pop the bat out and smash. Returns false if a swing is already in progress. */
+  strike(): boolean {
+    if (this.swingT >= 0) return false;
+    this.swingT = 0;
+    this.impactFired = false;
+    this.impactPending = false;
+    return true;
+  }
+
+  /** True exactly once per swing, on the frame the bat comes down (Game resolves the hit then). */
+  takeImpact(): boolean {
+    const hit = this.impactPending;
+    this.impactPending = false;
+    return hit;
+  }
+
+  /** Cancel a swing (phase change / death) without firing its impact. */
+  cancelSwing(): void {
+    this.swingT = -1;
+    this.impactPending = false;
+    this.bat.root.visible = false;
+  }
+
+  /** World position of the bat's barrel (for whiff / impact effects). */
+  batTip(out: THREE.Vector3): THREE.Vector3 {
+    this.bat.root.updateWorldMatrix(true, false);
+    return this.bat.root.localToWorld(out.set(0, 0.85, 0));
+  }
+
+  /** Pop-out (0 -> overshoot -> 1 + wind-up) -> smash down -> hold -> shrink to 0. */
+  private animateBat(dt: number): void {
+    const T = CONFIG.butterfly.bat;
+    const r = this.bat.root;
+    if (this.swingT < 0) {
+      r.visible = false;
+      return;
+    }
+    this.swingT += dt;
+    const t = this.swingT;
+    const tSmash = T.popTime;
+    const tImpact = T.popTime + T.smashTime;
+    const tShrink = tImpact + T.holdTime;
+    const tEnd = tShrink + T.shrinkTime;
+    if (!this.impactFired && t >= tImpact) {
+      this.impactFired = true;
+      this.impactPending = true;
+    }
+    if (t >= tEnd) {
+      this.swingT = -1;
+      r.visible = false;
+      return;
+    }
+    let scale: number;
+    let angle: number;
+    let lunge = 0;
+    if (t < tSmash) {
+      // 1) pop out with a springy overshoot while cocking the bat up and back
+      const k = t / T.popTime;
+      scale = k < 0.65 ? easeOut(k / 0.65) * T.popOvershoot : lerp(T.popOvershoot, 1, (k - 0.65) / 0.35);
+      angle = lerp(0.9, T.windupAngle, easeOut(k));
+    } else if (t < tImpact) {
+      // 2) full-force smash: ease-in so it accelerates into the chicken
+      const k = (t - tSmash) / T.smashTime;
+      scale = 1;
+      angle = lerp(T.windupAngle, T.smashAngle, k * k);
+      lunge = k * k;
+    } else if (t < tShrink) {
+      // 3a) freeze on the hit with a tiny recoil wobble
+      const k = (t - tImpact) / T.holdTime;
+      scale = 1;
+      angle = T.smashAngle - Math.sin(k * Math.PI) * 0.08;
+      lunge = 1;
+    } else {
+      // 3b) shrink away to nothing
+      const k = (t - tShrink) / T.shrinkTime;
+      scale = 1 - k * k;
+      angle = T.smashAngle - k * 0.25;
+      lunge = 1 - k;
+    }
+    r.visible = scale > 0.001;
+    r.scale.setScalar(Math.max(0.001, scale) * T.size);
+    r.position.set(T.offset.x, T.offset.y, T.offset.z + lunge * 0.12);
+    r.rotation.set(angle, T.yaw, T.roll);
   }
 
   /** One bite on the cabbage at `at`: swoop down, jab the head in, flutter. */
@@ -109,7 +245,7 @@ export class ButterflyPlayer {
     }
   }
 
-  /** Flap, hover bob, bank into turns, wand glow, invulnerability blink. */
+  /** Flap, hover bob, bank into turns, armed aura, bat swing, invulnerability blink. */
   animate(dt: number, time: number, charges: number): void {
     const b = this.model;
     // feeding envelope: ramps up fast on a bite, holds, eases out
@@ -122,14 +258,15 @@ export class ButterflyPlayer {
     const flap = Math.sin(time * freq) * (0.9 - f * 0.25) + f * 0.25;
     b.wingL.rotation.z = flap;
     b.wingR.rotation.z = -flap;
-    this.wand.root.visible = charges > 0;
-    if (charges > 0) {
-      this.wand.gem.rotation.y = time * 3;
-      this.wand.gemMat.emissiveIntensity = 1.3 + Math.sin(time * 6) * 0.6;
+    // armed: soft pulsing gold glow (the bat itself stays hidden until a strike)
+    this.auraLevel += ((charges > 0 ? 1 : 0) - this.auraLevel) * (1 - Math.exp(-6 * dt));
+    this.aura.visible = this.auraLevel > 0.01;
+    if (this.aura.visible) {
+      this.auraMat.opacity = this.auraLevel * (0.26 + Math.sin(time * 4.5) * 0.08);
+      this.aura.scale.setScalar(2.1 + Math.sin(time * 3) * 0.12);
     }
-    this.swing = Math.max(0, this.swing - dt * 5);
+    this.animateBat(dt);
     this.chomp = Math.max(0, this.chomp - dt * 7);
-    this.wand.root.rotation.x = 1.1 - Math.sin(this.swing * Math.PI) * 1.6;
     if (this.scripted) return;
     // swoop toward the cabbage (visual only: pos stays put for collisions)
     const peck = Math.sin(this.chomp * Math.PI); // fast jab per bite

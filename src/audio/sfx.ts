@@ -336,6 +336,16 @@ class Sfx {
     if (heavy) this.tone(1600, 0.08, 'triangle', 0.08, 900, 0.02);
   }
 
+  /** Heavy cartoon "BONK!" — spiked bat landing on a chicken (deep thump + wooden crack + boing). */
+  bonk(): void {
+    this.tone(210, 0.28, 'sine', 0.42, 48);
+    this.tone(120, 0.18, 'square', 0.14, 55);
+    this.noise(0.05, 0.6, 'bandpass', 1300, 2.5);
+    this.noise(0.18, 0.4, 'lowpass', 900, 0.8, 0.005);
+    this.tone(720, 0.12, 'triangle', 0.1, 330, 0.01);
+    this.tone(330, 0.22, 'sine', 0.08, 520, 0.06); // springy boing tail
+  }
+
   whiff(): void {
     this.noise(0.08, 0.12, 'bandpass', 2500, 1.5);
   }

@@ -14,7 +14,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
  *   to MODEL_SPECS below (the keys `human` and `cabbage` are already wired up in the factory).
  */
 
-export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' | 'farmer' | 'human' | 'cabbage';
+export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' | 'farmer' | 'human' | 'cabbage' | 'bat';
 
 export interface ModelSpec {
   /** File name inside `public/models/` (loaded via the relative URL `./models/<file>`). */
@@ -66,6 +66,10 @@ export const MODEL_SPECS: Partial<Record<ModelKey, ModelSpec>> = {
    *  The file has no animation clips, so the procedural walk / guard / punch / cheer is driven on its bones. */
   human: { file: 'Player.glb', fit: 'height', size: 2.05, face: 'humanoid' },
   // cabbage: { file: 'cabbage.glb', fit: 'height', size: 0.95, face: 'none' },
+  /** Phase 2 weapon: a hand gripping a spiked baseball bat (upright in the file: wrist at the bottom,
+   *  spiked barrel at the top). Normalized to 1 unit tall here; the wrist pivot, tilt fix and real size
+   *  are set in `createBatWeapon()` (modelFactory.ts) + CONFIG.butterfly.bat. */
+  bat: { file: 'butterfly bat.glb', fit: 'height', size: 1, face: 'none' },
 };
 
 interface Template {
@@ -109,7 +113,7 @@ export function preloadModels(onProgress?: (p: number) => void): Promise<void> {
       ([key, spec]) =>
         new Promise<void>((resolve) => {
           loader.load(
-            `./models/${spec.file}`,
+            `./models/${encodeURIComponent(spec.file)}`,
             (gltf) => {
               try {
                 templates.set(key, buildTemplate(gltf.scene, gltf.animations, spec));
