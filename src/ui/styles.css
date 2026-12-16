@@ -993,3 +993,45 @@ kbd {
 .hp-pips.flash {
   background: rgba(255, 255, 255, 0.85);
 }
+
+/* -------------- Session 6: cozy wood HUD theme -------------- */
+/* Score box, timer, Evolution/HP panel and the Pause/Mute buttons: warm wood with a rounded cream rim. */
+.hud .panel {
+  background: linear-gradient(180deg, rgba(160, 112, 63, 0.94), rgba(122, 82, 48, 0.94));
+  border: 3px solid #fff1d6;
+  border-radius: 18px;
+  color: #fff8ea;
+  box-shadow:
+    0 0 0 3px rgba(122, 82, 48, 0.55),
+    0 5px 0 rgba(74, 53, 35, 0.45),
+    inset 0 2px 0 rgba(255, 241, 214, 0.25);
+  text-shadow: 0 1px 0 rgba(74, 53, 35, 0.6);
+}
+.hud .timer.urgent {
+  color: #ffc2a8;
+}
+.hud .score.pop {
+  animation: pop-cozy 0.25s ease-out;
+}
+@keyframes pop-cozy {
+  50% {
+    transform: scale(1.25);
+    color: #d9f5a0;
+  }
+}
+.hud .btn-icon {
+  border: 3px solid #fff1d6;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #a0703f, #7a5230);
+  color: #fff8ea;
+  box-shadow:
+    0 0 0 3px rgba(122, 82, 48, 0.55),
+    0 5px 0 rgba(74, 53, 35, 0.45);
+}
+.hud .btn-icon:hover {
+  background: linear-gradient(180deg, #b07e4a, #8a5e38);
+}
+.hud .bar {
+  background: rgba(74, 53, 35, 0.55);
+  border: 2px solid #fff1d6;
+}

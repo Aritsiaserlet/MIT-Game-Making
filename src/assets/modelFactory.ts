@@ -651,23 +651,51 @@ export function createFenceSegment(length: number): THREE.Group {
   return g;
 }
 
+/** Smiling scarecrow: straw hat, red shirt, arms spread on a crossbar (faces +Z). */
 export function createScarecrow(): THREE.Group {
   const g = new THREE.Group();
   const wood = mat(PALETTE.woodDark);
-  g.add(mesh(box(0.14, 2.6, 0.14), wood, 0, 1.3, 0));
-  g.add(mesh(box(1.8, 0.12, 0.12), wood, 0, 1.9, 0));
-  g.add(mesh(box(0.8, 0.9, 0.4), mat(0x6c8fc7), 0, 1.75, 0)); // shirt
-  for (const s of [-1, 1]) g.add(mesh(box(0.55, 0.28, 0.3), mat(0x6c8fc7), 0.6 * s, 1.88, 0));
+  const shirt = mat(0xd9443a);
+  const shirtDark = mat(0xa83229);
+  const straw = mat(PALETTE.straw);
+  const strawDark = mat(0xc9a24e);
+  g.add(mesh(box(0.14, 2.7, 0.14), wood, 0, 1.35, 0));
+  g.add(mesh(box(2.0, 0.12, 0.12), wood, 0, 1.95, 0));
+  // overalls + red shirt
+  g.add(mesh(box(0.7, 0.45, 0.38), mat(PALETTE.denim), 0, 1.38, 0));
+  g.add(mesh(box(0.8, 0.62, 0.42), shirt, 0, 1.82, 0));
+  g.add(mesh(box(0.26, 0.22, 0.02), mat(0xf2c14e), -0.18, 1.72, 0.22)); // patch
   for (const s of [-1, 1]) {
-    const tuft = mesh(cone(0.1, 0.3, 4), mat(PALETTE.straw), 0.95 * s, 1.88, 0);
+    g.add(mesh(box(0.08, 0.5, 0.02), mat(PALETTE.denim), 0.2 * s, 1.75, 0.215)); // straps
+    const sleeve = mesh(box(0.62, 0.3, 0.32), shirt, 0.66 * s, 1.95, 0);
+    g.add(sleeve);
+    g.add(mesh(box(0.08, 0.32, 0.34), shirtDark, 0.99 * s, 1.95, 0)); // cuff
+    const tuft = mesh(cone(0.12, 0.34, 5), straw, 1.15 * s, 1.95, 0);
     tuft.rotation.z = -s * (Math.PI / 2);
     g.add(tuft);
   }
-  g.add(mesh(ico(0.3, 1), mat(0xd9b77e), 0, 2.5, 0)); // burlap head
-  g.add(mesh(cyl(0.55, 0.55, 0.05, 8), mat(PALETTE.straw), 0, 2.75, 0));
-  g.add(mesh(cone(0.3, 0.45, 8), mat(PALETTE.straw), 0, 2.98, 0));
-  for (const s of [-1, 1]) g.add(mesh(box(0.06, 0.06, 0.04), mat(PALETTE.black), 0.1 * s, 2.55, 0.28));
-  g.add(mesh(box(0.2, 0.04, 0.04), mat(PALETTE.black), 0, 2.4, 0.29));
+  for (const s of [-1, 1]) {
+    const t = mesh(cone(0.1, 0.3, 4), straw, 0.2 * s, 1.08, 0);
+    t.rotation.x = Math.PI;
+    g.add(t);
+  }
+  // burlap head with a big stitched smile
+  const headY = 2.55;
+  g.add(mesh(ico(0.34, 1), mat(0xe2c18c), 0, headY, 0));
+  const black = mat(PALETTE.black);
+  for (const s of [-1, 1]) g.add(mesh(box(0.08, 0.1, 0.05), black, 0.12 * s, headY + 0.08, 0.3));
+  for (let i = 0; i < 7; i++) {
+    const a = ((i - 3) / 3) * 0.9; // smile arc
+    const st = mesh(box(0.05, 0.035, 0.04), black, Math.sin(a) * 0.17, headY - 0.06 - Math.cos(a) * 0.06, 0.29 + Math.cos(a) * 0.02);
+    st.rotation.z = a * 0.8;
+    g.add(st);
+  }
+  for (const s of [-1, 1]) g.add(mesh(ico(0.05, 0), mat(0xf29a8a), 0.2 * s, headY - 0.04, 0.26)); // rosy cheeks
+  // straw hat: wide brim, crown, red band
+  g.add(mesh(cyl(0.62, 0.66, 0.06, 10), straw, 0, headY + 0.3, 0));
+  g.add(mesh(cyl(0.3, 0.36, 0.32, 8), straw, 0, headY + 0.48, 0));
+  g.add(mesh(cyl(0.365, 0.365, 0.08, 8), mat(PALETTE.red), 0, headY + 0.37, 0));
+  g.add(mesh(cyl(0.3, 0.3, 0.04, 8), strawDark, 0, headY + 0.65, 0));
   enableShadows(g);
   return g;
 }
@@ -677,21 +705,40 @@ export interface WindmillModel {
   blades: THREE.Group;
 }
 
+/** Cream windmill with an orange-red roof and four wooden lattice sails (blades spin about Z). */
 export function createWindmill(): WindmillModel {
   const root = new THREE.Group();
-  root.add(mesh(cyl(1.0, 1.8, 6, 6), mat(0xf3e6cf), 0, 3, 0));
-  root.add(mesh(cone(1.35, 1.6, 6), mat(0xc0483a), 0, 6.8, 0));
-  root.add(mesh(box(0.8, 1.3, 0.1), mat(PALETTE.woodDark), 0, 0.65, 1.62));
-  root.add(mesh(box(0.5, 0.5, 0.1), mat(0x8fd3ff, { rough: 0.3 }), 0, 3.8, 1.25));
+  const cream = mat(0xf6ead3);
+  const roofM = mat(0xe0623e);
+  const wood = mat(PALETTE.wood);
+  const dark = mat(PALETTE.woodDark);
+  root.add(mesh(cyl(1.85, 1.95, 0.4, 8), mat(0xb9b2a6), 0, 0.2, 0)); // stone base
+  root.add(mesh(cyl(1.05, 1.75, 6, 8), cream, 0, 3.4, 0));
+  root.add(mesh(cyl(1.2, 1.2, 0.18, 8), dark, 0, 6.45, 0)); // cap ring
+  root.add(mesh(cone(1.45, 1.8, 8), roofM, 0, 7.45, 0));
+  root.add(mesh(cone(0.12, 0.5, 4), dark, 0, 8.55, 0));
+  root.add(mesh(box(0.85, 1.35, 0.12), dark, 0, 1.05, 1.68)); // door
+  root.add(mesh(box(1.05, 0.12, 0.2), roofM, 0, 1.78, 1.7)); // door awning
+  for (const [y, z] of [
+    [3.2, 1.45],
+    [4.9, 1.2],
+  ]) {
+    root.add(mesh(box(0.55, 0.6, 0.1), mat(0x8fd3ff, { rough: 0.3 }), 0, y, z));
+    root.add(mesh(box(0.7, 0.1, 0.14), roofM, 0, y - 0.36, z + 0.02));
+  }
   const blades = new THREE.Group();
-  blades.position.set(0, 5.6, 1.35);
-  blades.add(mesh(cyl(0.25, 0.25, 0.4, 6), mat(PALETTE.woodDark), 0, 0, 0));
-  blades.children[0].rotation.x = Math.PI / 2;
+  blades.position.set(0, 5.8, 1.45);
+  const hub = mesh(cyl(0.3, 0.3, 0.45, 8), dark, 0, 0, 0);
+  hub.rotation.x = Math.PI / 2;
+  blades.add(hub);
   for (let i = 0; i < 4; i++) {
     const arm = new THREE.Group();
     arm.rotation.z = (i * Math.PI) / 2;
-    arm.add(mesh(box(0.15, 3.6, 0.08), mat(PALETTE.wood), 0, 1.9, 0.1));
-    arm.add(mesh(box(0.8, 2.8, 0.04), mat(0xfff8ea), 0.45, 2.1, 0.12));
+    arm.add(mesh(box(0.18, 4.0, 0.12), dark, 0, 2.1, 0.12));
+    // lattice sail: two rails + cross slats
+    arm.add(mesh(box(0.08, 3.2, 0.06), wood, 0.95, 2.4, 0.14));
+    for (let k = 0; k < 7; k++) arm.add(mesh(box(0.95, 0.09, 0.05), wood, 0.5, 0.95 + k * 0.48, 0.15));
+    arm.add(mesh(box(0.78, 3.1, 0.02), mat(0xd9b98a), 0.5, 2.4, 0.1));
     blades.add(arm);
   }
   root.add(blades);
@@ -699,32 +746,162 @@ export function createWindmill(): WindmillModel {
   return { root, blades };
 }
 
-export function createLeafSign(): THREE.Group {
+let leafBannerTex: THREE.CanvasTexture | null = null;
+function leafBannerTexture(): THREE.CanvasTexture {
+  if (leafBannerTex) return leafBannerTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 192;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#fff4dc';
+  x.fillRect(0, 0, 256, 192);
+  // stitched border
+  x.strokeStyle = '#d9b98a';
+  x.lineWidth = 6;
+  x.setLineDash([12, 8]);
+  x.strokeRect(12, 12, 232, 168);
+  x.setLineDash([]);
+  // big green leaf
+  x.save();
+  x.translate(128, 98);
+  x.rotate(-0.5);
+  x.fillStyle = '#6cc04a';
+  x.beginPath();
+  x.moveTo(-62, 0);
+  x.quadraticCurveTo(0, -62, 62, 0);
+  x.quadraticCurveTo(0, 62, -62, 0);
+  x.fill();
+  x.strokeStyle = '#3f7d2a';
+  x.lineWidth = 5;
+  x.beginPath();
+  x.moveTo(-74, 0);
+  x.lineTo(54, 0);
+  for (let i = -2; i <= 2; i++) {
+    x.moveTo(i * 18, 0);
+    x.lineTo(i * 18 + 16, -22);
+    x.moveTo(i * 18, 0);
+    x.lineTo(i * 18 + 16, 22);
+  }
+  x.stroke();
+  x.restore();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  leafBannerTex = t;
+  return t;
+}
+
+/** Wooden arch (two posts + beam) with a cream cloth banner showing a green leaf (faces +Z). */
+export function createLeafBanner(): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(box(0.16, 1.4, 0.16), mat(PALETTE.woodDark), 0, 0.7, 0));
-  const board = mesh(box(1.6, 0.8, 0.1), mat(PALETTE.wood), 0, 1.35, 0.05);
-  g.add(board);
-  const leaf = mesh(ico(0.28, 0), mat(0x6cbf45), -0.45, 1.36, 0.13);
-  leaf.scale.set(1, 0.6, 0.15);
-  leaf.rotation.z = 0.5;
-  g.add(leaf);
-  // "text" planks
-  g.add(mesh(box(0.7, 0.07, 0.02), mat(PALETTE.woodDark), 0.25, 1.48, 0.11));
-  g.add(mesh(box(0.55, 0.07, 0.02), mat(PALETTE.woodDark), 0.18, 1.33, 0.11));
-  g.add(mesh(box(0.65, 0.07, 0.02), mat(PALETTE.woodDark), 0.22, 1.18, 0.11));
+  const dark = mat(PALETTE.woodDark);
+  const wood = mat(PALETTE.wood);
+  for (const s of [-1, 1]) {
+    g.add(mesh(box(0.2, 2.9, 0.2), dark, 1.3 * s, 1.45, 0));
+    g.add(mesh(cone(0.16, 0.22, 4), dark, 1.3 * s, 3.01, 0));
+    g.add(mesh(box(0.42, 0.14, 0.42), wood, 1.3 * s, 0.07, 0)); // foot
+  }
+  g.add(mesh(box(3.0, 0.18, 0.2), wood, 0, 2.7, 0));
+  // cloth: slightly wavy low-poly plane
+  const cloth = cached('leafBannerCloth', () => {
+    const p = new THREE.PlaneGeometry(2.1, 1.5, 6, 2);
+    const a = p.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < a.count; i++) a.setZ(i, Math.sin(a.getX(i) * 3 + a.getY(i)) * 0.04);
+    p.computeVertexNormals();
+    return p;
+  });
+  const clothMat = new THREE.MeshStandardMaterial({
+    map: leafBannerTexture(),
+    roughness: 0.95,
+    metalness: 0,
+    flatShading: true,
+    side: THREE.DoubleSide,
+  });
+  g.add(mesh(cloth, clothMat, 0, 1.82, 0.12));
+  for (const s of [-1, 1]) g.add(mesh(box(0.06, 0.14, 0.06), mat(0xe8d5a8), 0.85 * s, 2.58, 0.12)); // ties
   enableShadows(g);
   return g;
 }
 
+/** Raised wooden planter with carrot tops poking out of the soil (long side along X). */
+export function createCarrotBox(): THREE.Group {
+  const g = new THREE.Group();
+  const wood = mat(PALETTE.wood);
+  const dark = mat(PALETTE.woodDark);
+  const L = 2.4;
+  const D = 1.1;
+  g.add(mesh(box(L, 0.5, 0.12), wood, 0, 0.25, D / 2));
+  g.add(mesh(box(L, 0.5, 0.12), wood, 0, 0.25, -D / 2));
+  g.add(mesh(box(0.12, 0.5, D), wood, L / 2, 0.25, 0));
+  g.add(mesh(box(0.12, 0.5, D), wood, -L / 2, 0.25, 0));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(mesh(box(0.16, 0.6, 0.16), dark, (L / 2) * sx, 0.3, (D / 2) * sz));
+  g.add(mesh(box(L - 0.1, 0.06, D - 0.1), mat(PALETTE.dirtDark, { rough: 1 }), 0, 0.44, 0));
+  const orange = mat(PALETTE.orange);
+  const leaf = mat(0x5fae3e);
+  const leafLight = mat(0x7fc850);
+  let k = 0;
+  for (const z of [-0.25, 0.25]) {
+    for (let i = 0; i < 5; i++) {
+      const x = -0.92 + i * 0.46 + (z > 0 ? 0.12 : 0);
+      const top = mesh(cyl(0.1, 0.07, 0.14, 6), orange, x, 0.5, z);
+      g.add(top);
+      for (let j = 0; j < 3; j++) {
+        const l = mesh(cone(0.05, 0.38, 3), j === 1 ? leafLight : leaf, x, 0.74, z);
+        l.rotation.set((j - 1) * 0.35, k * 0.7, (j - 1) * 0.25);
+        g.add(l);
+      }
+      k++;
+    }
+  }
+  // one pulled carrot lying on the rim
+  const pulled = mesh(cone(0.09, 0.42, 6), orange, 0.7, 0.58, D / 2 + 0.02);
+  pulled.rotation.z = Math.PI / 2;
+  g.add(pulled);
+  enableShadows(g);
+  return g;
+}
+
+const TREE_GREENS = [0x5fae3e, 0x74c04a, 0x4f9a35, 0x86c95a, 0x3f8a3a, 0x9ad06a];
+
+/** Low-poly trees in three silhouettes (round, tall pine, bushy cluster) and several greens. */
 export function createTree(seed: number): THREE.Group {
   const g = new THREE.Group();
-  g.add(mesh(cyl(0.2, 0.3, 1.6, 5), mat(PALETTE.woodDark), 0, 0.8, 0));
-  const greens = [0x5fae3e, 0x74c04a, 0x4f9a35];
-  const c = greens[seed % greens.length];
-  const a = mesh(ico(1.2, 0), mat(c), 0, 2.2, 0);
-  a.rotation.y = seed;
-  g.add(a);
-  g.add(mesh(ico(0.85, 0), mat(c), 0.4, 3.0, 0.2));
+  const trunk = mat(PALETTE.woodDark);
+  const c = mat(TREE_GREENS[seed % TREE_GREENS.length]);
+  const c2 = mat(TREE_GREENS[(seed + 2) % TREE_GREENS.length]);
+  const kind = seed % 3;
+  if (kind === 0) {
+    g.add(mesh(cyl(0.2, 0.3, 1.6, 5), trunk, 0, 0.8, 0));
+    const a = mesh(ico(1.2, 0), c, 0, 2.2, 0);
+    a.rotation.y = seed;
+    g.add(a);
+    g.add(mesh(ico(0.85, 0), c, 0.4, 3.0, 0.2));
+  } else if (kind === 1) {
+    g.add(mesh(cyl(0.16, 0.24, 1.2, 5), trunk, 0, 0.6, 0));
+    g.add(mesh(cone(1.3, 1.8, 6), c, 0, 1.9, 0));
+    g.add(mesh(cone(1.0, 1.5, 6), c2, 0, 2.8, 0));
+    g.add(mesh(cone(0.65, 1.2, 6), c, 0, 3.6, 0));
+  } else {
+    g.add(mesh(cyl(0.18, 0.28, 1.3, 5), trunk, 0, 0.65, 0));
+    g.add(mesh(ico(0.95, 0), c, 0, 2.0, 0));
+    g.add(mesh(ico(0.75, 0), c2, 0.7, 1.7, 0.1));
+    g.add(mesh(ico(0.7, 0), c2, -0.6, 1.8, -0.2));
+    g.add(mesh(ico(0.6, 0), c, 0.1, 2.7, 0.2));
+  }
+  g.rotation.y = seed * 1.7;
+  enableShadows(g);
+  return g;
+}
+
+/** Small faceted shrub (no trunk). */
+export function createBush(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  const c = mat(TREE_GREENS[(seed + 1) % TREE_GREENS.length]);
+  const c2 = mat(TREE_GREENS[(seed + 3) % TREE_GREENS.length]);
+  g.add(mesh(ico(0.55, 0), c, 0, 0.4, 0));
+  g.add(mesh(ico(0.42, 0), c2, 0.45, 0.3, 0.1));
+  if (seed % 2 === 0) g.add(mesh(ico(0.38, 0), c2, -0.4, 0.28, -0.1));
+  g.rotation.y = seed;
   enableShadows(g);
   return g;
 }
@@ -748,31 +925,65 @@ export function createBarn(): THREE.Group {
   g.add(roof);
   g.add(mesh(box(2, 2.2, 0.1), mat(PALETTE.white), 0, 1.1, 2.01));
   g.add(mesh(box(1.8, 2.0, 0.12), red, 0, 1.1, 2.02));
-  g.add(mesh(box(0.12, 2.6, 0.14), mat(PALETTE.white), 0, 1.1, 2.04)).rotation.z = 0.74;
-  g.add(mesh(box(0.12, 2.6, 0.14), mat(PALETTE.white), 0, 1.1, 2.04)).rotation.z = -0.74;
+  // door cross-brace (rotate the planks themselves — `g.add()` returns the group, which tilted the whole barn)
+  for (const a of [0.74, -0.74]) {
+    const plank = mesh(box(0.12, 2.6, 0.14), mat(PALETTE.white), 0, 1.1, 2.04);
+    plank.rotation.z = a;
+    g.add(plank);
+  }
   enableShadows(g, true, true);
   return g;
 }
 
+let cloudMaterial: THREE.MeshStandardMaterial | null = null;
+/** Clouds ignore fog (they're far away but should stay bright white against the blue). */
+function cloudMat(): THREE.MeshStandardMaterial {
+  cloudMaterial ??= new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xc8d2dc, emissiveIntensity: 0.55, roughness: 1, metalness: 0, flatShading: true, fog: false });
+  return cloudMaterial;
+}
+
+/** Puffy low-poly cloud: faceted white blobs with a flatter underside. */
 export function createCloud(seed: number): THREE.Group {
   const g = new THREE.Group();
-  const m = mat(0xffffff, { rough: 1, emissive: 0x666666 });
+  const m = cloudMat();
   const n = 4 + (seed % 3);
   for (let i = 0; i < n; i++) {
     const r = 1.2 + ((seed * 7 + i * 3) % 5) * 0.25;
-    const p = mesh(ico(r, 0), m, i * 1.4 - n * 0.7, ((i * 13) % 3) * 0.3, ((i * 5) % 3) * 0.4);
+    const mid = 1 - Math.abs(i - (n - 1) / 2) / n; // taller in the middle
+    const p = mesh(cached(`cloud${r}`, () => new THREE.DodecahedronGeometry(r, 0)), m, i * 1.4 - n * 0.7, mid * 0.6, ((i * 5) % 3) * 0.4);
+    p.scale.set(1, 0.72, 0.9);
     p.rotation.set(i, seed, 0);
     g.add(p);
   }
   return g;
 }
 
+const ROCK_GREYS = [0xc9c5bd, 0xb8b3aa, 0xd6d2ca];
+
 export function createRock(seed: number): THREE.Mesh {
-  const r = mesh(ico(0.35 + (seed % 3) * 0.12, 0), mat(0xa9a39a));
+  const r = mesh(ico(0.35 + (seed % 3) * 0.12, 0), mat(ROCK_GREYS[seed % ROCK_GREYS.length]));
   r.scale.set(1, 0.6, 0.9);
   r.rotation.y = seed;
   r.castShadow = true;
+  r.receiveShadow = true;
   return r;
+}
+
+/** A big rock with one or two pebbles beside it. */
+export function createRockCluster(seed: number): THREE.Group {
+  const g = new THREE.Group();
+  g.add(createRock(seed));
+  const p = createRock(seed + 1);
+  p.scale.multiplyScalar(0.55);
+  p.position.set(0.45, 0, 0.2);
+  g.add(p);
+  if (seed % 2 === 0) {
+    const q = createRock(seed + 2);
+    q.scale.multiplyScalar(0.4);
+    q.position.set(-0.35, 0, 0.3);
+    g.add(q);
+  }
+  return g;
 }
 
 export function createFlower(seed: number): THREE.Group {
@@ -783,11 +994,15 @@ export function createFlower(seed: number): THREE.Group {
   return g;
 }
 
-export function createGrassTuft(): THREE.Group {
+const TUFT_GREENS = [0x6fa83a, 0x86c24a, 0x5d9a33];
+
+export function createGrassTuft(seed = 0): THREE.Group {
   const g = new THREE.Group();
-  for (let i = 0; i < 3; i++) {
-    const b = mesh(cone(0.06, 0.35, 3), mat(PALETTE.grassDark), (i - 1) * 0.07, 0.17, 0);
-    b.rotation.z = (i - 1) * 0.3;
+  const m = mat(TUFT_GREENS[seed % TUFT_GREENS.length]);
+  const n = 3 + (seed % 2);
+  for (let i = 0; i < n; i++) {
+    const b = mesh(cone(0.06, 0.32 + (i % 2) * 0.1, 3), m, (i - (n - 1) / 2) * 0.07, 0.17, (i % 2) * 0.04);
+    b.rotation.z = (i - (n - 1) / 2) * 0.3;
     g.add(b);
   }
   return g;
@@ -1006,7 +1221,7 @@ function glbFarmer(): FarmerModel | null {
   return { root, torso, head, legL, legR, armL, armR, nozzle, visor, rig };
 }
 
-/** Phase 3 player (only if `human` is added to MODEL_SPECS). */
+/** Phase 3 player: `public/models/Player.glb` (MODEL_SPECS.human). */
 function glbHuman(): HumanModel | null {
   const hr = glbHumanoid('human', 0.85);
   if (!hr) return null;

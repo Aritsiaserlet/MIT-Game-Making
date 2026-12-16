@@ -62,7 +62,9 @@ export const MODEL_SPECS: Partial<Record<ModelKey, ModelSpec>> = {
   chicken: { file: 'chicken.glb', fit: 'height', size: 1.55, face: 'humanoid' },
   /** Phase 1-2 AI Farmer + Phase 3 boss (boss multiplies by CONFIG.boss.scale). Old model: ~3.0 tall. */
   farmer: { file: 'farmer.glb', fit: 'height', size: 3.0, face: 'humanoid' },
-  // human:   { file: 'human.glb',   fit: 'height', size: 2.0, face: 'humanoid' },
+  /** Phase 3 player (scientist, restored human form). Same Mixamo rig as the farmer; old model ~2.05 tall.
+   *  The file has no animation clips, so the procedural walk / guard / punch / cheer is driven on its bones. */
+  human: { file: 'Player.glb', fit: 'height', size: 2.05, face: 'humanoid' },
   // cabbage: { file: 'cabbage.glb', fit: 'height', size: 0.95, face: 'none' },
 };
 
