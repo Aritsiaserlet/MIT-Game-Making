@@ -39,6 +39,12 @@ export class Hud {
   private readonly bossFill: HTMLElement;
   private readonly bossLag: HTMLElement;
   private readonly hint: HTMLElement;
+  private readonly eat: HTMLElement;
+  private readonly eatTitle: HTMLElement;
+  private readonly bites: HTMLElement;
+  private readonly biteCount: HTMLElement;
+  private readonly bannerMedal: HTMLElement;
+  private lastBites = '';
   private toastTimer = 0;
   private bannerTimer = 0;
   private gachaTimer = 0;
@@ -56,44 +62,64 @@ export class Hud {
       <div class="danger-vignette"></div>
       <div class="damage-vignette"></div>
       <div class="flash-overlay"></div>
-      <div class="hud-tl panel">
+      <div class="hud-tl score-pill">
         <span class="icon">${ICONS.leaf}</span><span class="score">0</span>
       </div>
       <div class="hud-tc">
         <div class="phase-label">Phase 1: Caterpillar</div>
-        <div class="timer panel">0:00</div>
-        <div class="goal"></div>
+        <div class="timer cozy-stroke-md">0:00</div>
+        <div class="goal cozy-stroke-sm"></div>
         <div class="boss-bar">
-          <div class="boss-name">AI FARMER — PROTOCOL: EXTINCTION</div>
+          <div class="boss-name cozy-stroke-sm">AI FARMER — PROTOCOL: EXTINCTION</div>
           <div class="boss-track"><div class="boss-lag"></div><div class="boss-fill"></div></div>
         </div>
       </div>
       <div class="hud-tr">
-        <button class="btn-icon pause" title="Pause (P / Esc)">${ICONS.pause}</button>
-        <button class="btn-icon mute" title="Mute (M)">${ICONS.soundOn}</button>
+        <button class="btn-round pause" title="Pause (P / Esc)" aria-label="Pause">${ICONS.pause}</button>
+        <button class="btn-round mute" title="Mute (M)" aria-label="Mute">${ICONS.soundOn}</button>
       </div>
-      <div class="hud-bl panel">
-        <span class="cat-icon">${ICONS.caterpillar}</span>
+      <div class="hud-bl">
+        <span class="avatar cat-icon">${ICONS.caterpillar}</span>
         <div class="bars">
           <div class="prog-row">
-            <div class="bar-label"><span class="prog-label">Evolution</span> <span class="prog-value">0%</span></div>
-            <div class="bar evo"><div class="fill"></div></div>
+            <div class="prog-label cozy-stroke-sm">Evolution</div>
+            <div class="bar-line">
+              <div class="bar evo"><div class="fill"></div></div>
+              <span class="prog-value cozy-stroke-sm">0%</span>
+            </div>
           </div>
-          <div class="weapon-row"></div>
-          <div class="bar-label hp-label"><span class="hearts"></span></div>
+          <div class="status-row">
+            <span class="hearts"></span>
+            <div class="weapon-row"></div>
+          </div>
         </div>
       </div>
       <div class="badge hidden-badge"><span class="icon">${ICONS.leaf}</span>HIDDEN</div>
       <div class="badge spotted-badge">Spotted!</div>
-      <div class="qte">
-        <div class="qte-title">MASH <kbd>SPACE</kbd> TO ESCAPE!</div>
-        <div class="bar qte-bar"><div class="fill"></div></div>
-        <div class="qte-time"><div class="fill"></div></div>
+      <div class="eat-prompt">
+        <div class="eat-row1">
+          <span class="eat-mouse">${ICONS.mouseClick}</span>
+          <span class="eat-title cozy-stroke-md">Click to Chomp!</span>
+        </div>
+        <div class="eat-row2"><span class="bites"></span><span class="bite-count cozy-stroke-sm">0/8</span></div>
+        <div class="eat-row3 cozy-stroke-sm"><kbd>WASD</kbd> to flee</div>
       </div>
-      <div class="banner"><div class="banner-title"></div><div class="banner-sub"></div></div>
+      <div class="qte">
+        <span class="qte-medal">${ICONS.chickenAlert}</span>
+        <div class="qte-main">
+          <div class="qte-title cozy-stroke-md">MASH <kbd>SPACE</kbd> TO ESCAPE!</div>
+          <div class="bar qte-bar"><div class="fill"></div></div>
+          <div class="qte-time"><div class="fill"></div></div>
+        </div>
+      </div>
+      <div class="banner">
+        <div class="banner-medal"></div>
+        <div class="banner-title cozy-stroke-lg"></div>
+        <div class="banner-sub"></div>
+      </div>
       <div class="gacha"></div>
-      <div class="toast"></div>
-      <div class="hint"></div>
+      <div class="toast cozy-stroke-md"></div>
+      <div class="hint cozy-stroke-sm"></div>
     `;
     parent.appendChild(this.root);
     this.score = $(this.root, '.score');
@@ -124,6 +150,11 @@ export class Hud {
     this.bossFill = $(this.root, '.boss-fill');
     this.bossLag = $(this.root, '.boss-lag');
     this.hint = $(this.root, '.hint');
+    this.eat = $(this.root, '.eat-prompt');
+    this.eatTitle = $(this.root, '.eat-title');
+    this.bites = $(this.root, '.bites');
+    this.biteCount = $(this.root, '.bite-count');
+    this.bannerMedal = $(this.root, '.banner-medal');
     this.pauseBtn.addEventListener('click', onPause);
     this.muteBtn.addEventListener('click', onMute);
   }
@@ -188,8 +219,8 @@ export class Hud {
     this.weapon.style.display = '';
     this.weapon.innerHTML =
       charges > 0
-        ? `<span class="wand-icon">${ICONS.wand}</span> Weapon ×${charges} <span class="sub">— click a chicken!</span>`
-        : `<span class="wand-icon empty">${ICONS.wand}</span> No weapon <span class="sub">— eat cabbages</span>`;
+        ? `<span class="bat-icon">${ICONS.bat}</span><b>×${charges}</b>`
+        : `<span class="bat-icon empty">${ICONS.bat}</span><span class="sub">No bat — eat cabbages</span>`;
     this.weapon.classList.toggle('armed', charges > 0);
     if (gained) {
       this.weapon.classList.remove('pop');
@@ -212,6 +243,27 @@ export class Hud {
   setStealth(hidden: boolean, spotted: boolean): void {
     this.hidden.classList.toggle('show', hidden && !spotted);
     this.spotted.classList.toggle('show', spotted);
+  }
+
+  /** Close-up eating prompt (bottom-centre): click hint, bite dots, flee hint. */
+  setEatingPrompt(visible: boolean, bitesDone = 0, bitesTotal = 8): void {
+    this.eat.classList.toggle('show', visible);
+    this.root.classList.toggle('eating', visible);
+    if (!visible) {
+      this.lastBites = '';
+      return;
+    }
+    const key = `${bitesDone}/${bitesTotal}`;
+    if (key === this.lastBites) return;
+    const prev = this.lastBites ? Number(this.lastBites.split('/')[0]) : bitesDone;
+    this.lastBites = key;
+    this.bites.innerHTML = Array.from({ length: bitesTotal }, (_, i) => `<i class="${i < bitesDone ? 'on' : ''}"></i>`).join('');
+    this.biteCount.textContent = key;
+    if (bitesDone > prev) {
+      this.eatTitle.classList.remove('chomp');
+      void this.eatTitle.offsetWidth;
+      this.eatTitle.classList.add('chomp');
+    }
   }
 
   setQte(visible: boolean, fill = 0, timeFrac = 1): void {
@@ -262,6 +314,7 @@ export class Hud {
 
   setPaused(paused: boolean): void {
     this.pauseBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
+    this.root.classList.toggle('paused', paused);
   }
 
   setMuted(muted: boolean): void {
@@ -288,16 +341,23 @@ export class Hud {
     this.toastTimer = seconds;
   }
 
-  showBanner(title: string, sub: string, seconds = 3.5): void {
+  /** Upper-centre celebration: golden medallion (optional), storybook title and a slim sub pill. */
+  showBanner(title: string, sub: string, seconds = 3.5, icon?: FormIcon | 'trophy'): void {
+    this.bannerMedal.innerHTML = icon ? ICONS[icon] : '';
+    this.bannerMedal.style.display = icon ? '' : 'none';
     $(this.banner, '.banner-title').textContent = title;
-    $(this.banner, '.banner-sub').textContent = sub;
+    const subEl = $(this.banner, '.banner-sub');
+    subEl.textContent = sub;
+    subEl.style.display = sub ? '' : 'none';
     this.banner.classList.add('show');
+    this.root.classList.add('banner-on');
     this.bannerTimer = seconds;
   }
 
-  /** Centre-screen gacha text. `cls` = rolling | salt | weapon. */
+  /** Centre-screen gacha popup (frameless; caller supplies icon/title/pill HTML). `cls` = rolling | salt | weapon. */
   showGacha(html: string, cls: string, seconds = 1.4): void {
     this.banner.classList.remove('show');
+    this.root.classList.remove('banner-on');
     this.bannerTimer = 0;
     this.gacha.className = `gacha show ${cls}`;
     this.gacha.innerHTML = html;
@@ -311,7 +371,10 @@ export class Hud {
     }
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
-      if (this.bannerTimer <= 0) this.banner.classList.remove('show');
+      if (this.bannerTimer <= 0) {
+        this.banner.classList.remove('show');
+        this.root.classList.remove('banner-on');
+      }
     }
     if (this.gachaTimer > 0) {
       this.gachaTimer -= dt;
@@ -324,11 +387,13 @@ export class Hud {
     this.lastHearts = '';
     this.lastWeapon = -2;
     this.setQte(false);
+    this.setEatingPrompt(false);
     this.setStealth(false, false);
     this.setBoss(false);
     this.setWeapon(-1);
     this.danger.style.opacity = '0';
     for (const el of [this.toast, this.banner, this.gacha]) el.classList.remove('show');
+    this.root.classList.remove('banner-on', 'paused');
     this.toastTimer = this.bannerTimer = this.gachaTimer = 0;
     this.damage.classList.remove('on');
     this.flash.classList.remove('on');

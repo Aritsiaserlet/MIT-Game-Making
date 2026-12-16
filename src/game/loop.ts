@@ -9,6 +9,7 @@ import { Chicken, type ChickenTarget } from '../entities/chicken';
 import { Farmer } from '../entities/farmer';
 import { HumanPlayer } from '../entities/human';
 import { FloatingText } from '../ui/floatingText';
+import { ICONS } from '../ui/icons';
 import { Hud, type FormIcon } from '../ui/hud';
 import { Menus, type RunSummary } from '../ui/menus';
 import { WorldLabel } from '../ui/worldLabels';
@@ -33,9 +34,9 @@ interface PlayerBody {
 const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 const STAGE_UI: Record<Stage, { icon: FormIcon; hint: string }> = {
-  1: { icon: 'caterpillar', hint: 'WASD move · Left-Click eat (WASD cancels) · Space escape' },
-  2: { icon: 'butterfly', hint: 'WASD fly · Left-Click eat cabbage / cure chicken' },
-  3: { icon: 'human', hint: 'W/S approach · A/D strafe · Left-Click punch' },
+  1: { icon: 'caterpillar', hint: 'WASD Move · Click Eat · Space Escape' },
+  2: { icon: 'butterfly', hint: 'WASD Fly · Click Eat / Bonk · Space Escape' },
+  3: { icon: 'human', hint: 'W/S Approach · A/D Strafe · Click Punch' },
 };
 
 /** Owns the renderer, the world and every entity; runs the main loop and state machine. */
@@ -153,7 +154,7 @@ export class Game {
     this.farmer = new Farmer(CONFIG.farmer.route);
     this.scene.add(this.farmer.object);
     this.farmerLabel = new WorldLabel(ui, 'alert-label', '!');
-    this.actionLabel = new WorldLabel(ui, 'chomp-label', 'Click to chomp!');
+    this.actionLabel = new WorldLabel(ui, 'chomp-label', 'Click to eat!');
 
     this.scene.add(this.cat.object, this.egg, this.chrysalis, this.fly.object, this.human.object, this.boss.object);
     this.cat.hiddenByScript = true;
@@ -173,6 +174,7 @@ export class Game {
       onPlay: () => this.startRun(),
       onResume: () => this.setPaused(false),
       onRestart: () => this.startRun(),
+      onMuteChanged: (m) => this.hud.setMuted(m),
     });
     this.menus.bringToFront();
     this.menus.showTitle();
@@ -315,7 +317,9 @@ export class Game {
 
   private toggleMute(): void {
     sfx.unlock();
-    this.hud.setMuted(sfx.toggleMute());
+    const muted = sfx.toggleMute();
+    this.hud.setMuted(muted);
+    this.menus.setMuted(muted);
   }
 
   // -------------------------------------------------------------------------
@@ -540,6 +544,7 @@ export class Game {
   private exitEating(): void {
     this.setPhase('playing');
     this.hud.setDanger(0, 0);
+    this.hud.setEatingPrompt(false);
     // the close-up hides the surroundings; give the follow camera the caterpillar's heading back
     this.camYaw = this.cat.yaw;
   }
@@ -868,7 +873,7 @@ export class Game {
       this.run.cabbagesEaten++;
       sfx.gulp();
       this.gacha = { t: 0, blips: 0 };
-      this.hud.showGacha('🎲 SALT … or WEAPON?', 'rolling', CONFIG.gacha.rollTime + 0.2);
+      this.hud.showGacha('<div class="g-title">🎲 SALT … or WEAPON?</div>', 'rolling', CONFIG.gacha.rollTime + 0.2);
     }
   }
 
@@ -880,7 +885,13 @@ export class Game {
     if (n > g.blips) {
       g.blips = n;
       sfx.rollBlip(n % 6);
-      this.hud.showGacha(n % 2 ? '🧂 SALT?' : '✨ WEAPON?', 'rolling', 0.3);
+      this.hud.showGacha(
+        n % 2
+          ? `<div class="g-title"><span class="g-inline">${ICONS.saltShaker}</span> SALT?</div>`
+          : `<div class="g-title"><span class="g-inline">${ICONS.bat}</span> WEAPON?</div>`,
+        'rolling',
+        0.3,
+      );
     }
     if (g.t < CONFIG.gacha.rollTime) return;
     this.gacha = null;
@@ -896,8 +907,14 @@ export class Game {
       sfx.weapon();
       sfx.critTing();
       this.addShake(0.12);
-      this.hud.flashScreen('radial-gradient(circle, rgba(255,236,140,0.6), rgba(255,190,40,0.25))');
-      this.hud.showGacha(`✨ ได้อาวุธ! ✨<small>WEAPON CRAFTED! ${pity ? 'Pity bonus! ' : ''}Click near a glowing chicken to cure it</small>`, 'weapon', 2);
+      this.hud.flashScreen('radial-gradient(circle, rgba(255,226,106,0.32), rgba(240,162,30,0.08) 70%, transparent)');
+      this.hud.showGacha(
+        `<div class="g-medal">${ICONS.bat}</div>` +
+          `<div class="g-title">ได้อาวุธ!</div>` +
+          `<div class="g-pill">${pity ? 'Pity bonus! ' : ''}SPIKED BAT READY — Click a glowing chicken to BONK!</div>`,
+        'weapon',
+        2,
+      );
       this.effects.wave(at, { color: 0xffd54a, from: 0.1, to: 2.2, life: 0.45, billboard: true });
       this.effects.wave(at, { color: 0xfff6c8, from: 0.1, to: 1.1, life: 0.3, billboard: true, disc: true, opacity: 0.8 });
       for (const color of [0xffd54a, 0xfff6c8, 0x9ff7ff]) {
@@ -909,8 +926,15 @@ export class Game {
       this.run.score += G.saltScore;
       sfx.plop();
       sfx.salt();
-      const next = this.run.saltStreak >= G.pityAfterSalts ? 'Next cabbage is a GUARANTEED weapon!' : 'Just seasoning… try another cabbage!';
-      this.hud.showGacha(`🧂 เกลือ! (SALT!)<small>${next}</small>`, 'salt', 1.8);
+      const guaranteed = this.run.saltStreak >= G.pityAfterSalts;
+      const next = guaranteed
+        ? 'Next: 100% Weapon — GUARANTEED!'
+        : `Next: ${Math.round((1 - G.saltChance) * 100)}% Weapon — try another cabbage!`;
+      this.hud.showGacha(
+        `<div class="g-icon">${ICONS.saltShaker}</div><div class="g-title">เกลือ! (SALT!)</div><div class="g-pill">${next}</div>`,
+        'salt',
+        1.8,
+      );
       this.floats.spawn(at, '🧂', 'salt', 1.3);
       this.particles.burst(at, { count: 14, color: 0xffffff, speed: 1.6, up: 1.5, size: 0.04, life: 0.9, gravity: 5 });
       // salt grains raining down around the butterfly
@@ -1406,7 +1430,7 @@ export class Game {
       this.run.chickensTotal = this.chickens.filter((c) => c.active).length;
       this.farmer.resume();
       this.applyStageUi();
-      this.hud.showBanner('PHASE 2: BUTTERFLY', 'Eat cabbages for a weapon and cure the mind-controlled chickens!', 4);
+      this.hud.showBanner('PHASE 2: BUTTERFLY', 'Eat cabbages for a weapon and cure the mind-controlled chickens!', 4, 'butterfly');
       sfx.setMusic(2);
       this.setPhase('playing');
       this.syncHud();
@@ -1490,7 +1514,7 @@ export class Game {
       this.human.invuln = 1;
       this.boss.engage();
       this.applyStageUi();
-      this.hud.showBanner('PHASE 3: HUMAN vs AI FARMER', 'Dodge the red warnings — punch him after his SLAM!', 4);
+      this.hud.showBanner('PHASE 3: HUMAN vs AI FARMER', 'Dodge the red warnings — punch him after his SLAM!', 4, 'human');
       this.setPhase('playing');
       this.syncHud();
     }
@@ -1533,7 +1557,7 @@ export class Game {
     this.effects.sparks(chest, 14, 1.4);
     this.particles.burst(chest, { count: 18, color: 0x9ff7ff, speed: 4.5, up: 3, size: 0.05, life: 0.6, gravity: 5 });
     sfx.win();
-    this.hud.showBanner('WORLD SAVED!', 'The AI Farmer is offline.', CONFIG.evolve.victoryDuration);
+    this.hud.showBanner('WORLD SAVED!', 'The AI Farmer is offline.', CONFIG.evolve.victoryDuration, 'trophy');
     this.syncHud();
   }
 
@@ -1725,18 +1749,19 @@ export class Game {
     // context action prompt
     const L = this.actionLabel;
     const c = this.targetCabbage;
-    if (this.phase === 'eating' && c) {
-      const left = CONFIG.cabbage.bitesToEat - c.bitesTaken;
-      L.setHtml(`Click to chomp! <span style="opacity:.6">(${left})</span> · <b>WASD</b> to flee`);
-      L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), this.camera, w, h);
+    // Close-up eating uses the bottom-centre HUD prompt instead of a world label (no overlap with the timer).
+    const eating = this.phase === 'eating' && !!c;
+    this.hud.setEatingPrompt(eating, c?.bitesTaken ?? 0, CONFIG.cabbage.bitesToEat);
+    if (eating) {
+      L.hide();
     } else if (this.phase === 'playing' && this.run.stage === 1 && c) {
       L.setHtml('Click to eat!');
       L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 2 && this.cureTarget) {
-      L.setHtml(this.cureTarget.hp > 1 ? `✨ Click to HIT! <span style="opacity:.6">(${this.cureTarget.hp} left)</span>` : '✨ Click to CURE!');
+      L.setHtml(this.cureTarget.hp > 1 ? `Click to BONK! <span class="dim">(${this.cureTarget.hp} left)</span>` : 'Click to CURE!');
       L.show(v.set(this.cureTarget.pos.x, 2.4, this.cureTarget.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 2 && c) {
-      L.setHtml('Click to eat! <span style="opacity:.6">🧂 or ✨?</span>');
+      L.setHtml('Click to eat! <span class="dim">🧂 or ✨?</span>');
       L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 3 && this.boss.vulnerable) {
       L.setHtml('★ PUNCH! ★');
@@ -1749,6 +1774,7 @@ export class Game {
     for (const l of this.chickenHpLabels) l.hide();
     this.farmerLabel.hide();
     this.actionLabel.hide();
+    this.hud.setEatingPrompt(false);
   }
 
   private onResize(): void {

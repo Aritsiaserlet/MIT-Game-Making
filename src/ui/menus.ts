@@ -1,3 +1,4 @@
+import { sfx } from '../audio/sfx';
 import { ICONS } from './icons';
 
 export const TAGLINE = 'Survive. Evolve. Save the world.';
@@ -6,6 +7,8 @@ export interface MenuHandlers {
   onPlay: () => void;
   onResume: () => void;
   onRestart: () => void;
+  /** Called after the title-screen mute button toggled sound (keeps the HUD button in sync). */
+  onMuteChanged?: (muted: boolean) => void;
 }
 
 /** Title, pause, victory and game-over overlays. */
@@ -16,6 +19,7 @@ export class Menus {
   private readonly gameover: HTMLDivElement;
   private readonly parent: HTMLElement;
   private readonly playBtn: HTMLButtonElement;
+  private readonly muteBtn: HTMLButtonElement;
   /** Bound later by the Game (menus exist before the game so the title can show while models load). */
   private h: MenuHandlers | null = null;
 
@@ -26,54 +30,68 @@ export class Menus {
       parent,
       'title-screen',
       `
+      <button class="btn-round title-mute" title="Mute (M)" aria-label="Mute">${ICONS.soundOn}</button>
       <div class="card">
-        <div class="logo">${ICONS.caterpillar}</div>
-        <h1>Save My World</h1>
+        <div class="logo float">${ICONS.caterpillar}</div>
+        <h1 class="cozy-title cozy-stroke-lg">Save My World</h1>
         <p class="tagline">${TAGLINE}</p>
-        <p class="story">A rogue <b>AI Farmer</b> turned you — a scientist — into a caterpillar and mind-controlled the chickens.
-        Eat to evolve into a butterfly, cure the chickens, then become human again and punch the AI out!</p>
-        <ol class="phases">
-          <li><b>Caterpillar</b> — sneak &amp; eat cabbages</li>
-          <li><b>Butterfly</b> — find weapons, hit each chicken 3× to cure it (one peck = K.O.!)</li>
-          <li><b>Human</b> — fistfight the AI Farmer</li>
-        </ol>
-        <ul class="controls">
-          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move · <kbd>Left-Click</kbd> Eat / Cure / Punch</li>
-          <li>Grabbed by a chicken? Mash <kbd>Space</kbd>!</li>
-          <li>Hide <b>behind</b> cabbages · dodge anything glowing <b style="color:#d0301f">red</b></li>
+        <p class="story">A rogue <b>AI Farmer</b> shrank you into a caterpillar — evolve, cure the chickens and punch him offline!</p>
+        <ul class="phase-strip">
+          <li><i class="dot p1"></i><b>1. Caterpillar</b><em>sneak &amp; eat</em></li>
+          <li><i class="dot p2"></i><b>2. Butterfly</b><em>bonk chickens 3×</em></li>
+          <li><i class="dot p3"></i><b>3. Human</b><em>punch the AI</em></li>
         </ul>
-        <button class="btn primary play">Play</button>
+        <div class="keys">
+          <span><kbd>WASD</kbd> Move</span><span class="sep">·</span>
+          <span><kbd>Left-Click</kbd> Eat / Bonk / Punch</span><span class="sep">·</span>
+          <span><kbd>Space</kbd> Escape</span>
+        </div>
+        <p class="tip">Hide <b>behind</b> cabbages · one peck K.O.s a butterfly · dodge anything glowing <b class="red">red</b></p>
+        <button class="btn primary play">PLAY</button>
       </div>`,
     );
     this.pause = this.overlay(
       parent,
       'pause-screen',
-      `<div class="card small"><h2>Paused</h2><p class="tagline">${TAGLINE}</p>
-        <button class="btn primary resume">Resume</button>
-        <button class="btn restart">Restart</button></div>`,
+      `<div class="card small">
+        <h2 class="cozy-title cozy-stroke-lg">Paused</h2>
+        <p class="tagline">${TAGLINE}</p>
+        <div class="btn-row">
+          <button class="btn primary resume">Resume</button>
+          <button class="btn wood restart">Restart</button>
+        </div></div>`,
     );
     this.victory = this.overlay(
       parent,
       'victory-screen',
       `<div class="card small">
-        <div class="logo">${ICONS.human}</div>
-        <h2>WORLD SAVED!</h2>
+        <div class="logo trophy float">${ICONS.trophy}</div>
+        <h2 class="cozy-title gold cozy-stroke-lg">WORLD SAVED!</h2>
         <p class="tagline">The AI Farmer is offline. The chickens are free. Humanity lives on.</p>
         <div class="stats"></div>
         <div class="phase-summary"></div>
-        <button class="btn primary restart">Play Again</button></div>`,
+        <button class="btn primary restart">PLAY AGAIN</button></div>`,
     );
     this.gameover = this.overlay(
       parent,
       'gameover-screen',
       `<div class="card small">
-        <h2>Game Over</h2>
+        <div class="logo medal"></div>
+        <h2 class="cozy-title coral cozy-stroke-lg">Game Over</h2>
         <p class="reason"></p>
         <div class="stats"></div>
         <div class="phase-summary"></div>
         <p class="tagline">Humanity is counting on you — try again!</p>
-        <button class="btn primary restart">Play Again</button></div>`,
+        <button class="btn primary restart">PLAY AGAIN</button></div>`,
     );
+    this.muteBtn = this.title.querySelector<HTMLButtonElement>('.title-mute')!;
+    this.setMuted(sfx.muted);
+    this.muteBtn.addEventListener('click', () => {
+      sfx.unlock();
+      const m = sfx.toggleMute();
+      this.setMuted(m);
+      this.h?.onMuteChanged?.(m);
+    });
     this.playBtn = this.title.querySelector<HTMLButtonElement>('.play')!;
     this.playBtn.addEventListener('click', () => {
       if (!this.playBtn.disabled) this.h?.onPlay();
@@ -88,10 +106,14 @@ export class Menus {
     this.h = h;
   }
 
+  setMuted(muted: boolean): void {
+    this.muteBtn.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
+  }
+
   /** Show a loading message on (and disable) the Play button; `null` restores "Play". */
   setLoading(text: string | null): void {
     this.playBtn.disabled = text !== null;
-    this.playBtn.textContent = text ?? 'Play';
+    this.playBtn.textContent = text ?? 'PLAY';
     this.playBtn.classList.toggle('loading', text !== null);
   }
 
@@ -131,6 +153,7 @@ export class Menus {
   showGameOver(reason: string, s: RunSummary): void {
     this.hideAll();
     this.gameover.querySelector('.reason')!.textContent = reason;
+    this.gameover.querySelector('.medal')!.innerHTML = ICONS[FORM_ICON[s.stage]];
     this.gameover.querySelector('.stats')!.innerHTML = statsHtml(s);
     this.gameover.querySelector('.phase-summary')!.innerHTML = summaryHtml(s, false);
     this.gameover.classList.add('show');
@@ -153,21 +176,25 @@ function fmt(t: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+const FORM_ICON = { 1: 'caterpillar', 2: 'butterfly', 3: 'human' } as const;
+
+/** Box-free stat strip: `Score 3,450 · Time 2:18 · Phase 3/3`. */
 function statsHtml(s: RunSummary): string {
-  return `<div><span>Score</span><b>${s.score}</b></div>
-    <div><span>Time</span><b>${fmt(s.time)}</b></div>
-    <div><span>Phase reached</span><b>${s.stage} / 3</b></div>`;
+  return `<span>Score <b>${s.score.toLocaleString('en-US')}</b></span><i class="sep">·</i>
+    <span>Time <b>${fmt(s.time)}</b></span><i class="sep">·</i>
+    <span>Phase <b>${s.stage}/3</b></span>`;
 }
 
+/** Open 3-phase summary row (✔ done · ✖ failed here · locked). */
 function summaryHtml(s: RunSummary, won: boolean): string {
-  const row = (n: number, name: string, detail: string) => {
+  const item = (n: number, name: string, detail: string) => {
     const cls = n < s.stage || won ? 'done' : n === s.stage ? 'current' : 'locked';
-    const mark = cls === 'done' ? '✔' : cls === 'current' ? '✖' : '·';
-    return `<li class="${cls}"><span>${mark}</span><b>Phase ${n}: ${name}</b><em>${detail}</em></li>`;
+    const mark = cls === 'done' ? '✔' : cls === 'current' ? '✖' : '○';
+    return `<li class="${cls}"><span class="mark">${mark}</span><b>${name}</b>${detail ? `<em>${detail}</em>` : ''}</li>`;
   };
   return `<ul>
-    ${row(1, 'Caterpillar', `${s.cabbages} cabbages eaten`)}
-    ${row(2, 'Butterfly', s.stage >= 2 ? `${s.cured}/${s.chickens} chickens cured · ${s.weapons} weapons · ${s.salts} salt` : '—')}
-    ${row(3, 'Human', won ? 'AI Farmer defeated!' : s.stage === 3 ? 'AI Farmer still standing' : '—')}
+    ${item(1, 'Caterpillar', `${s.cabbages} cabbages`)}
+    ${item(2, 'Butterfly', s.stage >= 2 ? `${s.cured}/${s.chickens} cured · ${s.weapons} ${s.weapons === 1 ? 'bat' : 'bats'} · ${s.salts} salt` : '')}
+    ${item(3, 'Human', won ? 'AI defeated' : s.stage === 3 ? 'AI still standing' : '')}
   </ul>`;
 }
