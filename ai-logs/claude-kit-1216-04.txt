@@ -1,0 +1,300 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 4: นำโมเดล 3D (.glb) จาก Tripo ทั้ง 4 ตัวเข้าเกม                          
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  ย้ายไฟล์โมเดล .glb ทั้ง 4 ตัวที่อยู่ในโฟลเดอร์ model/ (หน้าสุดของโปรเจกต์) ได้แก่            
+  caterpillar.glb, farmer.glb, butterfly.glb, chicken.glb                       
+  เข้าไปใช้จริงในเกมแทนโมเดลโค้ดเดิม โดยไม่ทำให้ระบบเกมเพลย์ 3 เฟส, Juice, หรือการอัปขึ้น   
+  itch.io พัง (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                              
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. จัดระเบียบไฟล์โมเดลให้พร้อมสำหรับ Vite & itch.io                                 
+     - ย้าย caterpillar.glb, farmer.glb, butterfly.glb, chicken.glb จาก model/   
+  ไปไว้ใน public/models/                                                         
+     - ลบโฟลเดอร์ model/ ชั่วคราวทิ้งเมื่อย้ายเสร็จ                                      
+     - โหลดไฟล์ด้วย relative path ./models/<ชื่อไฟล์>.glb เพื่อให้รันได้ทั้ง npm run dev    
+  และตอน zip โฟลเดอร์ dist/ ขึ้น itch.io                                           
+  2. เชื่อม GLTFLoader ใน src/assets/modelFactory.ts                              
+     - โหลดโมเดล .glb ทั้ง 4 ตัวมาสวมแทนโมเดลเดิมของ หนอน (Phase 1), ผีเสื้อ           
+  (Phase 2), ไก่ (Phase 1-2) และ AI ชาวนา (Phase 1-3)                            
+     - สำคัญมากเรื่อง Clone ไก่หลายตัว: ใช้ SkeletonUtils.clone (จาก                  
+  three/examples/jsm/utils/SkeletonUtils.js) แทน .clone() ปกติ เพื่อให้โมเดลที่ติด Rig 
+  จาก Tripo ไม่พังเมื่อมีไก่หลายตัวในฉาก                                               
+     - ปรับขนาดและทิศอัตโนมัติ (Auto-Normalize): จัดศูนย์กลางแกน X/Z, วางฐาน/เท้าให้ติดพื้น  
+  y = 0 พอดี, ปรับขนาดให้ใกล้เคียงกับขนาด hitbox/ตัวละครเดิม,                           
+  หันหน้าไปทางเดียวกับทิศเดินของเกม, และเปิด castShadow / receiveShadow                
+     - ถ้าโมเดลมี Animation ติดมาในไฟล์ .glb: ให้สร้าง THREE.AnimationMixer อัปเดตใน   
+  game loop เพื่อเล่นอนิเมชันที่ติดมาด้วย (และถ้าตัวไหนไม่มีคลิปอนิเมชัน เช่น หนอน               
+  ก็ยังคงอนิเมชันยืด-หด/เด้ง/ดิ้นด้วยโค้ดเดิมไว้ครบ)                                        
+     - คงเอฟเฟกต์สถานะเดิมไว้ให้ครบ: ออร่าม่วงแดงตอนไก่คลั่ง, หัวใจลอยตอนปลดปล่อยไก่,       
+  ไก่หงายท้องตอนหลุด QTE, และชาวนากระพริบขาวตอนโดนต่อย ต้องยังทำงานได้กับโมเดล .glb ใหม่  
+     - Safe Fallback: ตัวที่ยังไม่ได้ใส่ .glb (เช่น กะหล่ำปลี, นักวิทยาศาสตร์ร่างคน)          
+  ให้ใช้โมเดลโค้ดเดิมต่อไปโดยไม่มี Error และสามารถรองรับการวางไฟล์เพิ่มใน public/models/   
+  ภายหลังได้ง่าย                                                                   
+  3. โหลดให้เรียบร้อยก่อนเริ่มเล่น                                                     
+     - โหลดโมเดลทั้ง 4 ตัวให้พร้อม (หรือแสดงข้อความ Loading 3D models... สั้นๆ บนปุ่ม Play 
+  จนโหลดเสร็จ) เพื่อไม่ให้เริ่มเกมมาแล้วตัวละครหาย                                       
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามแก้กติกา 3 เฟส, การบังคับ (WASD + คลิกซ้าย + Spacebar), หรือทำระบบ Restart พัง   
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error                       
+  2. ตรวจว่า dist/models/ มีไฟล์ .glb ครบทั้ง 4 ตัว และโฟลเดอร์ model/ ชั่วคราวถูกลบแล้ว   
+  3. สรุปสั้นๆ ว่าขนาด/ทิศทางของแต่ละตัวตั้งค่าไว้ตรงไหน (เผื่อฉันอยากปรับหมุนหรือสเกลทีหลัง)      
+  4. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1216-04.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Searched for 1 pattern, read 3 files, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● None of the four .glb files has animation clips, though chicken and farmer use
+  Mixamo-style rigs and the caterpillar a Tripo rig. Their scales differ widely
+  (about 100 units versus about 1 m), so I'll need auto-normalizing, and I'm
+  checking the bone hierarchies next. · summary
+
+  Ran 6 shell commands · 1 failed (ctrl+o to expand)
+
+● No animation clips exist in the four files, so I'll drive the Mixamo rigs
+  through the existing proxy handles and split the flat butterfly mesh into wing
+  halves at load time. I'm checking the CSS z-order and the boss animation code
+  next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Files are ready to move. Moving them into public/models/ now, then writing the
+  loader.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now I'll check where each entity's per-frame animation runs, so I know where
+  to hook the rig update.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I have the full picture. Writing the GLB loader/normalizer module now.
+
+● Write(src\assets\glbModels.ts)
+  ⎿  Wrote 343 lines to src\assets\glbModels.ts
+       1 import * as THREE from 'three';
+       2 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoade
+         r.js';
+       3 import * as SkeletonUtils from 'three/examples/jsm/utils/Skeleto
+         nUtils.js';
+       4 
+       5 /**
+       6  * Loads the Tripo `.glb` character models from `public/models/`
+         , normalizes them
+       7  * (centre on X/Z, feet on y = 0, fit to the old procedural size
+     … +337 lines (~13 KB) (ctrl+o to expand)
+
+● Loader module written. Now wiring GLB branches into modelFactory.ts, keeping
+  every procedural builder as the fallback.
+
+  Read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● Typecheck passes. Now adding the per-frame rig.update(dt) hooks in the
+  entities.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Hooks are in. Next is the loading flow: the title shows immediately with a
+  disabled Loading 3D models... NN% Play button, and the Game is built once the
+  models have loaded.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck is clean. Next I want to check the normalized models visually, using
+  a temporary preview page and headless Chrome to compare procedural (left)
+  against GLB (right).
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● A dev server is serving the project on port 5179 (PID 18976, the port I just
+  requested). Taking screenshots:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The screenshot came out blank because it was taken before the models loaded.
+  I'll drive Chrome over the DevTools protocol instead and wait until the page
+  reports it's done.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The first render works, with the chicken and farmer facing +Z at about the
+  right size. Next I'm checking the caterpillar GLB, whose upright pose needs a
+  look at its size, from side and top views. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Top-view check shows the butterfly faces backwards and needs its yaw flipped,
+  while chicken and farmer are correct and the caterpillar is much taller, so I
+  may fit it by height. Close-ups of each model are next. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Close-up renders look right, so I'm making three fixes: scaling the
+  caterpillar to height 0.75, removing the butterfly's 180° yaw, and shrinking
+  the boss visor. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● The butterfly now faces forward and the caterpillar is scaled correctly. Next
+  I'll raise the caterpillar to 0.85 for the gameplay camera and test it in the
+  game. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● The game loads with the GLB chicken and farmer and shows no console errors.
+  I'm now checking whether it has a debug way to jump between phases so I can
+  test the butterfly, boss, QTE and flip. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Private methods are reachable through the dev __game handle, so I'll script
+  each scenario: caterpillar, chicken grab and knock-over, butterfly and cure,
+  and the boss hit flash.
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● The knock-over flip works on the GLB chicken: it's upside down with legs
+  kicking, and the aura is still showing. Checking the Phase 1 caterpillar shot:
+
+  Read 1 file (ctrl+o to expand)
+
+● The caterpillar still isn't visible and the timer reads 0:00, so I suspect
+  slow headless rendering is clamping frame dt; checking that now. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The headless renderer only manages about 3 fps, a limit of the test
+  environment rather than the game, so I'll step the simulation with
+  g.update(0.05) in a loop and render afterward. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Phase 1 looks good: the GLB caterpillar crawls, and in the eating close-up the
+  chomp nod and particles work. Next, Phase 2 (butterfly plus chicken cure
+  hearts) and Phase 3 (boss hit flash):
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Phase 2 and Phase 3 both render correctly, with the caterpillar in that Phase
+  3 shot an artifact of my skipping Phase 1. Next I'm checking the boss hit
+  flash. · summary
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The flash works on all three boss materials, but the frame renders black, so
+  I'm checking for a lost WebGL context or NaN camera values next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The NaN came from my test call: takeHit(base, from) expects a position, and I
+  passed false. Re-running with the human's position:
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● The GLB boss flashes white when punched, and the red visor shows. Last runtime
+  checks: the Loading 3D models... text on Play, and Restart.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both checks pass: Play shows the loading state and stays disabled, and Restart
+  returns to Phase 1. I'm removing the temporary preview files and stopping the
+  dev server, then running the required checks. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● ย้ายโมเดล .glb ทั้ง 4 ตัวเข้าเกมเรียบร้อยแล้ว npx tsc --noEmit และ npm run build ผ่าน 0
+  error, dist/models/ มีไฟล์ครบ 4 ตัว และโฟลเดอร์ model/ ถูกลบแล้ว vite.config.ts
+  ไม่ได้แตะ (base: './' เหมือนเดิม)
+
+  ผมเปิดเกมจริงใน headless Chrome แล้วจับภาพเช็กครบ 3 เฟส ทุกอย่างทำงาน:
+  หนอนเดินและกินกะหล่ำ (มีกล้องซูมตอนกิน), ไก่จับหนอนแล้วขึ้น QTE, ไก่หงายท้องดิ้นขา,
+  ผีเสื้อบินและรักษาไก่ (ออร่าหายและมีหัวใจลอย), บอสกระพริบขาวตอนโดนต่อยพร้อม visor แดง, ปุ่ม
+  Play ขึ้น Loading 3D models... 59% และกดไม่ได้จนโหลดเสร็จ, และ Restart กลับเฟส 1
+  ได้ปกติ
+
+  สิ่งที่ควรรู้
+
+  - ไฟล์ทั้ง 4 ไม่มีคลิปอนิเมชันติดมา โค้ด AnimationMixer ใส่ไว้แล้วแต่ยังไม่ทำงาน
+    ตอนนี้ใช้โค้ดหมุนกระดูก rig แทน โดยค่าหมุนมาจากกลุ่มล่องหนชื่อเดิม (legL, wingL, head,
+    armR…) ที่โค้ดเกมเดิมยังเขียนค่าอยู่ ไก่และชาวนาจึงยังเดิน กระพือปีก และยกแขนได้
+  - ผีเสื้อ ไฟล์เป็นเมชชิ้นเดียว ผมเลยผ่าครึ่งซ้าย-ขวาตอนโหลด เพื่อให้ปีกกระพือได้เหมือนเดิม
+  - หนอน ตัว Tripo นั่งชูหัวและสูงกว่าเดิมมาก ผมเลยปรับขนาดตามความสูงเป็น 0.85
+    เพื่อให้ยังเตี้ยกว่ากะหล่ำที่ใช้ซ่อน (ประมาณ 0.95) ผลคือตัวจะสั้นกว่าหนอนเดิมที่ยาว 1.5
+  - ตาแดงของไก่ตอนโดนควบคุมหายไป เพราะตาถูกวาดติดมากับ texture ของไฟล์
+    แต่ออร่าม่วงแดงยังแสดงครบ
+  - ยังไม่ได้วัดความเร็วบนการ์ดจอจริง ใน headless ได้ประมาณ 3 fps
+    แต่นั่นเป็นข้อจำกัดของการเรนเดอร์ด้วยซอฟต์แวร์ ส่วนไฟล์รวมประมาณ 26 MB จึงใช้เวลาโหลดบน
+    itch.io สักพัก
+  - ถ้าโหลดไฟล์ไหนไม่ได้ ตัวนั้นจะกลับไปใช้โมเดลโค้ดเดิมเองโดยไม่ error
+    ส่วนกะหล่ำและนักวิทยาศาสตร์ยังเป็นโมเดลโค้ดเดิม
+
+  จุดปรับขนาด/ทิศทาง
+
+  ปรับทั้งหมดได้ในตาราง MODEL_SPECS ใน src/assets/glbModels.ts:
+
+  ┌───────────┬─────────────────────────────────────────┬───────────────────┐
+  │    ตัว     │                  ตั้งค่า                   │     ค่าที่ปรับได้      │
+  ├───────────┼─────────────────────────────────────────┼───────────────────┤
+  │ หนอน      │ สูง 0.85, หาทิศเองจากกระดูก Head/Spine     │ size, yaw         │
+  ├───────────┼─────────────────────────────────────────┼───────────────────┤
+  │ ผีเสื้อ      │ ปีกกว้าง 1.5, วางให้นอนราบด้วย preRotation: │ size, yaw,        │
+  │           │  [-π/2,0,0]                             │ preRotation       │
+  ├───────────┼─────────────────────────────────────────┼───────────────────┤
+  │ ไก่        │ สูง 1.55, หาทิศเองจากกระดูกขาซ้าย-ขวา       │ size, yaw         │
+  ├───────────┼─────────────────────────────────────────┼───────────────────┤
+  │ ชาวนา/บอส │ สูง 3.0 (บอสคูณ CONFIG.boss.scale อีกที)    │ size, yaw         │
+  └───────────┴─────────────────────────────────────────┴───────────────────┘
+
+  - ถ้าตัวไหนหันผิดทาง ให้ใส่ yaw: Math.PI (กลับหลัง) หรือ ±Math.PI/2
+  - ถ้าจะเพิ่มโมเดลใหม่ ให้วางไฟล์ใน public/models/ แล้วเปิดบรรทัด human หรือ cabbage ที่
+    comment ไว้ในตารางเดียวกัน ฝั่งโค้ดรองรับไว้แล้ว
+  - ขนาดและตำแหน่ง visor ของบอสอยู่ใน glbFarmer() ใน src/assets/modelFactory.ts
+
+  ⚠️ ก่อน commit
+
+  ผมหยุดไว้ตรงนี้ ยังไม่ได้ commit หรือ push กรุณารัน /export 
+  ai-logs/claude-kit-1216-04.txt ก่อน แล้วค่อยสั่ง commit โดยใช้ข้อความนี้ได้เลย:
+
+  Session 4: replace code-built characters with Tripo .glb models
+
+  - Move caterpillar/farmer/butterfly/chicken .glb into public/models/ (loaded 
+  via ./models/ for dev + itch.io)
+  - Add src/assets/glbModels.ts: GLTFLoader preload with progress, 
+  auto-normalize (center X/Z, feet on y=0,
+    fit to old model size, auto-face +Z from rig bones), shadows, 
+  SkeletonUtils.clone per instance
+  - MODEL_SPECS table for per-model size / yaw / pre-rotation tuning; human & 
+  cabbage slots ready
+  - Drive Mixamo/Tripo bones from the existing proxy handles (BoneDriver) so 
+  walk, flap, peck,
+    spray-aim, boss poses and the inchworm wiggle keep working; AnimationMixer 
+  used if a file has clips
+  - Butterfly mesh split into left/right wing halves at load so it can still 
+  flap
+  - Keep chicken aura, cure hearts, knock-over flip, caterpillar hit flash and 
+  boss white hit flash on GLB models
+  - Procedural models remain as safe fallback when a .glb is missing or fails to
+  load
+  - Title shows "Loading 3D models... NN%" on a disabled Play button until 
+  models are ready
+  - Menus can be created before Game (bind/setLoading/bringToFront); Game 
+  accepts an existing Menus
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+✻ Churned for 30m 16s · done 2:11 PM
+
+※ recap: The goal was putting the four Tripo .glb models into the game, and that's done: all phases tested, type-check and build pass, nothing committed yet. Next, run /export ai-logs/claude-kit-1216-04.txt, then ask me to commit with the prepared message.

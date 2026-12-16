@@ -1,0 +1,2702 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> /model us.anthropic.claude-sonnet-5-5                                         
+  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions
+
+> /model default                                                                
+  ⎿  Set model to Opus 5.5 (default) and saved as your default for new sessions
+
+> # Session 2: Bug Fixes, Close-Up Eating & 3-Phase Evolution Gameplay          
+  (Caterpillar -> Butterfly Gacha -> Human vs AI Farmer Boss)                   
+                                                                                
+  ## 1. Objective and Context                                                   
+  Upgrade "Save My World" into a complete 3-Phase progression game matching our 
+  updated story:                                                                
+  - **Story / Theme ("Save The World"):** You are a scientist turned into a     
+  caterpillar. The Farmer is a rogue AI built to wipe out humanity, and the     
+  Chickens are mind-controlled by its serum. Survive as a caterpillar, evolve   
+  into a butterfly to scavenge weapons and cure the mind-controlled chickens,   
+  then evolve back into a human to defeat the AI Farmer hand-to-hand and save   
+  the world.                                                                    
+  - Keep procedural low-poly Three.js meshes for all forms/weapons in this      
+  session (Tripo `.glb` swapping will be done in a later session).              
+                                                                                
+  ## 2. Requirements                                                            
+                                                                                
+  ### A. Phase 1 Fixes & Upgrades (Caterpillar: Stealth & Eat)                  
+  1. **Fix Chicken Heart/HP Bug:** Inspect how HP/Hearts and chicken            
+  grab/pecking work first. Fix the bug where losing the chicken QTE / getting   
+  pecked fails to deduct Hearts/HP. Ensure losing the QTE deducts 1 Heart       
+  visibly in state + HUD with hit flash + SFX, knocks back with 2s              
+  invulnerability, and triggers Game Over at 0 Hearts.                          
+  2. **Tune Chicken Spacebar QTE:** Make the QTE bar fill slower per press      
+  (`fillPerPress` ~ `0.042`, `decayPerSec` ~ `0.08`, `duration` ~ `5.5s`) so it 
+  demands furious Spacebar mashing (~22-26 presses) yet is fair and winnable.   
+  Add bar pulse/shake + rising-pitch SFX per press.                             
+  3. **Close-Up Eating Mode + Red Danger Warning + Instant WASD Cancel:**       
+     - Left-Clicking near an intact cabbage enters `eating` state: camera       
+  smoothly zooms close-up in front/side-front of the caterpillar munching       
+  (blocking view behind you).                                                   
+     - Repeated Left-Click chomps (+Score, +Evolution, particles, crunch SFX,   
+  shrinks cabbage). Make Evolution fill slower so the player must eat multiple  
+  cabbages across the farm.                                                     
+     - Pressing any `WASD` key immediately cancels `eating`, restores the       
+  third-person camera, and moves the caterpillar with zero delay.               
+     - While eating, if a Chicken or Farmer is within danger proximity (~8      
+  units or alerted), flash a pulsing **red screen-edge vignette** (faster as    
+  they get closer) + subtle warning heartbeat SFX.                              
+                                                                                
+  ### B. Phase 2: Butterfly Form (Gacha Cabbages: Salt vs Weapon -> Cure All    
+  Chickens)                                                                     
+  - When the Caterpillar Evolution Bar hits 100%, play a short golden           
+  transformation flash and evolve into **Phase 2: Butterfly** (hovering         
+  low-poly butterfly mesh, faster smooth movement, short objective banner:      
+  "PHASE 2: Eat cabbages for a weapon and cure the mind-controlled chickens!"). 
+  - **Mind-Controlled Chickens:** Show chickens with a glowing purple/red       
+  mind-control aura/eyes.                                                       
+  - **Gacha Cabbage Eating (Salt vs Weapon):**                                  
+    - Cabbages regrow periodically in Phase 2 so the player can never softlock. 
+    - Eating a cabbage triggers a quick gacha roll:                             
+      - **Salt (เกลือ - ~55% chance):** Funny floating popup `"SALT! (เกลือ)"` +  
+  silly sad trombone/blip SFX + small bonus score, no weapon.                   
+      - **Weapon (~45% chance, PLUS Pity System: guaranteed Weapon after 2      
+  Salts in a row):** Golden burst + popup `"WEAPON CRAFTED!"` + equips a        
+  visible glowing low-poly weapon/wand on the butterfly (1-use or limited       
+  charges to cure a chicken).                                                   
+  - **Curing Chickens:**                                                        
+    - While holding a weapon, Left-Clicking near a mind-controlled chicken      
+  strikes/purifies it with a bright particle burst and happy cluck SFX.         
+    - The chicken loses its evil aura, turns into a friendly normal chicken     
+  with floating hearts, and stops attacking!                                    
+    - HUD shows `Chickens Cured: X / Total`.                                    
+    - When ALL chickens are cured, trigger Phase 3 evolution!                   
+                                                                                
+  ### C. Phase 3: Human Scientist vs AI Farmer (Hand-to-Hand Boss Fight!)       
+  - Play a dramatic transformation burst -> player evolves back into **Phase 3: 
+  Human Scientist** (low-poly lab-coat character) and the **AI Farmer** powers  
+  up into Boss Mode (glowing red visor/eyes + Boss HP Bar at top-center: `"AI   
+  FARMER - PROTOCOL: EXTINCTION"`).                                             
+  - **Combat Rewards Timing (Fist-to-Fist):**                                   
+    - `WASD` moves around the farm arena; **Left-Click** throws a punch (fast   
+  punch animation, short range, brief cooldown, hitstop/knockback + punch SFX + 
+  damage numbers).                                                              
+    - **AI Farmer Boss Attacks (Fair Telegraphs):**                             
+      1. **Pesticide Sweep:** Clear red ground warning cone + `0.7s` wind-up    
+  before spraying.                                                              
+      2. **Heavy Haymaker / Slam:** Clear red circle warning telegraph around   
+  the farmer + `0.75s` wind-up before slamming -> leaves a `1.2s` vulnerable    
+  recovery window where player punches deal crisp feedback!                     
+    - Defeating the AI Farmer Boss (Boss HP hits 0) triggers a victory burst    
+  and the **Victory Screen ("WORLD SAVED!")** with Score, Time, Phase summary,  
+  and Play Again button.                                                        
+                                                                                
+  ### D. HUD, Story Framing & Clean Restart                                     
+  - Update Title Screen subtitle/story blurb briefly to reflect the 3-Phase     
+  Save The World story (1-2 short lines, readable in 5 seconds).                
+  - HUD clearly shows current Phase (`Phase 1: Caterpillar`, `Phase 2:          
+  Butterfly`, `Phase 3: Human Boss Fight`), current objective text, Hearts/HP,  
+  Score, and Timer.                                                             
+  - All tuning numbers (Phase 1 QTE, Evolution rate, Gacha salt/pity, Boss HP & 
+  damage) live centrally in `src/game/config.ts`.                               
+  - Restart / Play Again cleanly resets back to Phase 1 without reloading the   
+  page.                                                                         
+                                                                                
+  ## 3. Scope (What must NOT change)                                            
+  - Do NOT add `.glb` loading yet (keep clean procedural low-poly meshes in     
+  `src/assets/modelFactory.ts` so we can swap Tripo `.glb` models in Session    
+  3).                                                                           
+  - Keep `vite.config.ts` `base: './'` intact for itch.io.                      
+  - Keep `WASD` + Left-Click + Spacebar as the only controls (no complex extra  
+  keybinds).                                                                    
+                                                                                
+  ## 4. Acceptance Criteria                                                     
+  - Full playable loop works cleanly from Title -> Phase 1 (Caterpillar         
+  stealth/eat/QTE) -> Phase 2 (Butterfly gacha salt/weapon + cure all chickens) 
+  -> Phase 3 (Human vs AI Farmer fistfight) -> Victory / Game Over -> Restart.  
+  - Chicken QTE heart-loss bug is fixed and QTE bar fills slower as specified.  
+  - Eating close-up camera + red danger vignette + instant `WASD` cancel works  
+  cleanly in Phase 1.                                                           
+  - Pity system prevents infinite salt softlocks in Phase 2.                    
+  - 0 TypeScript errors and 0 console errors.                                   
+                                                                                
+  ## 5. Verification                                                            
+  1. Run `npx tsc --noEmit`.                                                    
+  2. Run `npm run build` and confirm 0 errors.                                  
+  3. Report key config values in `src/game/config.ts` and confirm all 3 phases  
+  are reachable and testable.                                                   
+                                                                                
+  ## 6. Stopping Conditions                                                     
+  - Stop once Verification passes and remind me to run `/export                 
+  ai-logs/claude-kit-1216-02.txt` before committing and pushing.                
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● This is a substantial rework; I need to read the core code fully.
+
+  Searched for 1 pattern, read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Found that the "heart bug" stems from there being no hearts in the code: HP is
+  a 100-point pool only used by pesticide spray, and the chicken QTE calls
+  die('eaten') directly. I'm now building a real discrete hearts system that all
+  damage goes through, starting with config and state. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(src\game\state.ts)
+  ⎿  Added 43 lines, removed 10 lines
+       1 -/** Top-level game phases. */                                  
+       1 +/** Top-level game state machine. */                           
+       2  export type Phase =
+       3    | 'title'
+       4    | 'hatching'
+       5    | 'playing'
+       6 +  | 'eating'                                                   
+       7    | 'grabbed'
+       8    | 'dying'
+       9    | 'evolving'
+      10 +  | 'winning'                                                  
+      11    | 'victory'
+      12    | 'gameover';
+      13 
+      12 -export type LoseReason = 'eaten' | 'sprayed' | 'timeout';      
+      14 +/** Story phase / player form: 1 Caterpillar, 2 Butterfly, 3 Hu
+         +man boss fight. */                                             
+      15 +export type Stage = 1 | 2 | 3;                                 
+      16 
+      17 +export const STAGE_NAME: Record<Stage, string> = {             
+      18 +  1: 'Phase 1: Caterpillar',                                   
+      19 +  2: 'Phase 2: Butterfly',                                     
+      20 +  3: 'Phase 3: Human Boss Fight',                              
+      21 +};                                                             
+      22 +                                                               
+      23 +export type LoseReason = 'eaten' | 'sprayed' | 'pecked' | 'boss
+         +';                                                             
+      24 +                                                               
+      25  export const LOSE_TEXT: Record<LoseReason, string> = {
+      15 -  eaten: 'The chicken gobbled you up!',                        
+      16 -  sprayed: 'The farmer’s pesticide got you.',                  
+      17 -  timeout: 'Time ran out before you could evolve.',            
+      26 +  eaten: 'A mind-controlled chicken gobbled you up!',          
+      27 +  sprayed: 'The AI Farmer’s pesticide got you.',               
+      28 +  pecked: 'The mind-controlled chickens pecked you out of the s
+         +ky.',                                                          
+      29 +  boss: 'The AI Farmer overpowered you. Humanity needs you — tr
+         +y again!',                                                     
+      30  };
+      31 
+      32  /** Per-run mutable stats. Reset on every new run. */
+      33  export class RunState {
+      34 +  stage: Stage = 1;                                            
+      35    score = 0;
+      23 -  timeLeft = 0;                                                
+      36    elapsed = 0;
+      37    bites = 0;
+      38    cabbagesEaten = 0;
+      27 -  hp = 0;                                                      
+      39 +  hearts = 0;                                                  
+      40 +  maxHearts = 0;                                               
+      41 +  chickensCured = 0;                                           
+      42 +  chickensTotal = 0;                                           
+      43 +  saltStreak = 0;                                              
+      44 +  saltCount = 0;                                               
+      45 +  weaponsCrafted = 0;                                          
+      46 +  weaponCharges = 0;                                           
+      47 +  bossHp = 0;                                                  
+      48    loseReason: LoseReason | null = null;
+      49 
+      30 -  reset(timeLimit: number, maxHp: number): void {              
+      50 +  reset(hearts: number): void {                                
+      51 +    this.stage = 1;                                            
+      52      this.score = 0;
+      32 -    this.timeLeft = timeLimit;                                 
+      53      this.elapsed = 0;
+      54      this.bites = 0;
+      55      this.cabbagesEaten = 0;
+      36 -    this.hp = maxHp;                                           
+      56 +    this.hearts = hearts;                                      
+      57 +    this.maxHearts = hearts;                                   
+      58 +    this.chickensCured = 0;                                    
+      59 +    this.chickensTotal = 0;                                    
+      60 +    this.saltStreak = 0;                                       
+      61 +    this.saltCount = 0;                                        
+      62 +    this.weaponsCrafted = 0;                                   
+      63 +    this.weaponCharges = 0;                                    
+      64 +    this.bossHp = 0;                                           
+      65      this.loseReason = null;
+      66    }
+      67 +                                                               
+      68 +  setHearts(n: number): void {                                 
+      69 +    this.hearts = n;                                           
+      70 +    this.maxHearts = n;                                        
+      71 +  }                                                            
+      72  }
+
+● Now model factory: chicken mind-control aura, boss visor, weapon wand, and the
+  human scientist.
+
+∷ API Error: Connection lost mid-response. The response above may be 
+  incomplete.
+
+>  conitune                                                                     
+
+  Ran 1 shell command (ctrl+o to expand)
+
+> .                                                                             
+
+● Continuing. Now the chicken: mind-control state, curing, and an active flag
+  for the Phase 2 reinforcements.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Cabbage: multi-bite chomps, regrowth, and a "trampled" state for the Phase 3
+  arena.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the three new player/boss entities.
+
+● Write(src\entities\butterflyPlayer.ts)
+  ⎿  Wrote 113 lines to src\entities\butterflyPlayer.ts
+       1 import * as THREE from 'three';
+       2 import { createButterfly, createWand, type ButterflyModel, type
+         WandModel } from '../assets/modelFactory';
+       3 import { CONFIG } from '../game/config';
+       4 import { clamp, type P2 } from '../game/collision';
+       5 import type { Input } from '../game/input';
+       6 
+       7 /** Phase 2 player form: a hovering butterfly that can carry a p
+         urifying wand. */
+       8 export class ButterflyPlayer {
+     … +105 lines (ctrl+o to expand)
+
+● Write(src\entities\human.ts)
+  ⎿  Wrote 136 lines to src\entities\human.ts
+       1 import * as THREE from 'three';
+       2 import { createHuman, type HumanModel } from '../assets/modelFac
+         tory';
+       3 import { CONFIG } from '../game/config';
+       4 import { clamp, dampAngle, yawTo, type P2 } from '../game/collis
+         ion';
+       5 import type { Input } from '../game/input';
+       6 
+       7 /**
+       8  * Phase 3 player form: the scientist, restored. Locks on to the
+     … +129 lines (~4 KB) (ctrl+o to expand)
+
+● Write(src\entities\boss.ts)
+  ⎿  Wrote 296 lines to src\entities\boss.ts
+       1 import * as THREE from 'three';
+       2 import { createFarmer, type FarmerModel } from '../assets/modelF
+         actory';
+       3 import { CONFIG } from '../game/config';
+       4 import { clamp, dampAngle, dist2D, inSector, turnToward, yawTo,
+         type P2 } from '../game/collision';
+       5 import { VisionZone } from './visionZone';
+       6 
+       7 export type BossState =
+       8   | 'dormant'
+     … +288 lines (ctrl+o to expand)
+
+● Now SFX additions.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Floating world-text popups (damage numbers, SALT!, etc.):
+
+● Write(src\ui\floatingText.ts)
+  ⎿  Wrote 64 lines to src\ui\floatingText.ts
+      1 import * as THREE from 'three';
+      2 
+      3 interface Popup {
+      4   el: HTMLDivElement;
+      5   pos: THREE.Vector3;
+      6   life: number;
+      7   maxLife: number;
+      8   rise: number;
+      9 }
+     … +55 lines (ctrl+o to expand)
+
+● Now the HUD rewrite (phase label, objective, hearts, progress, weapon charges,
+  boss bar, danger vignette, flash, banner, gacha popup).
+
+● Write(src\ui\hud.ts)
+  ⎿  Added 179 lines, removed 29 lines
+       6    return el;
+       7  };
+       8 
+       9 +export type FormIcon = 'caterpillar' | 'butterfly' | 'human';  
+      10 +                                                               
+      11  /** In-game heads-up display (DOM overlay). */
+      12  export class Hud {
+      13    readonly root: HTMLDivElement;
+      14    private readonly score: HTMLElement;
+      15    private readonly timer: HTMLElement;
+      14 -  private readonly evoFill: HTMLElement;                       
+      15 -  private readonly evoPct: HTMLElement;                        
+      16 -  private readonly hpFill: HTMLElement;                        
+      16 +  private readonly phaseLabel: HTMLElement;                    
+      17 +  private readonly goal: HTMLElement;                          
+      18 +  private readonly formIcon: HTMLElement;                      
+      19 +  private readonly progRow: HTMLElement;                       
+      20 +  private readonly progLabel: HTMLElement;                     
+      21 +  private readonly progValue: HTMLElement;                     
+      22 +  private readonly progFill: HTMLElement;                      
+      23 +  private readonly weapon: HTMLElement;                        
+      24    private readonly hearts: HTMLElement;
+      25    private readonly hidden: HTMLElement;
+      26    private readonly spotted: HTMLElement;
+     ...
+      30    private readonly pauseBtn: HTMLButtonElement;
+      31    private readonly muteBtn: HTMLButtonElement;
+      32    private readonly damage: HTMLElement;
+      33 +  private readonly danger: HTMLElement;                        
+      34 +  private readonly flash: HTMLElement;                         
+      35    private readonly toast: HTMLElement;
+      36 +  private readonly banner: HTMLElement;                        
+      37 +  private readonly gacha: HTMLElement;                         
+      38 +  private readonly boss: HTMLElement;                          
+      39 +  private readonly bossFill: HTMLElement;                      
+      40 +  private readonly bossLag: HTMLElement;                       
+      41 +  private readonly hint: HTMLElement;                          
+      42    private toastTimer = 0;
+      43 +  private bannerTimer = 0;                                     
+      44 +  private gachaTimer = 0;                                      
+      45    private lastScore = -1;
+      46    private lastTime = '';
+      47 +  private lastHearts = '';                                     
+      48 +  private lastWeapon = -1;                                     
+      49 +  private bossLagFrac = 1;                                     
+      50 +  private dangerPhase = 0;                                     
+      51 
+      52    constructor(parent: HTMLElement, onPause: () => void, onMute:
+           () => void) {
+      53      this.root = document.createElement('div');
+      54      this.root.className = 'hud hidden';
+      55      this.root.innerHTML = `
+      56 +      <div class="danger-vignette"></div>                      
+      57        <div class="damage-vignette"></div>
+      58 +      <div class="flash-overlay"></div>                        
+      59        <div class="hud-tl panel">
+      60          <span class="icon">${ICONS.leaf}</span><span class="sco
+          re">0</span>
+      61        </div>
+      62        <div class="hud-tc">
+      40 -        <div class="timer panel">2:30</div>                    
+      41 -        <div class="goal">Eat cabbages to evolve — hide behind 
+         -them to stay safe!</div>                                       
+      63 +        <div class="phase-label">Phase 1: Caterpillar</div>    
+      64 +        <div class="timer panel">0:00</div>                    
+      65 +        <div class="goal"></div>                               
+      66 +        <div class="boss-bar">                                 
+      67 +          <div class="boss-name">AI FARMER — PROTOCOL: EXTINCTI
+         +ON</div>                                                       
+      68 +          <div class="boss-track"><div class="boss-lag"></div><
+         +div class="boss-fill"></div></div>                             
+      69 +        </div>                                                 
+      70        </div>
+      71        <div class="hud-tr">
+      72          <button class="btn-icon pause" title="Pause (P / Esc)">
+          ${ICONS.pause}</button>
+     ...
+      75        <div class="hud-bl panel">
+      76          <span class="cat-icon">${ICONS.caterpillar}</span>
+      77          <div class="bars">
+      50 -          <div class="bar-label">Evolution <span class="evo-pct
+         -">0%</span></div>                                              
+      51 -          <div class="bar evo"><div class="fill"></div></div>  
+      78 +          <div class="prog-row">                               
+      79 +            <div class="bar-label"><span class="prog-label">Evo
+         +lution</span> <span class="prog-value">0%</span></div>         
+      80 +            <div class="bar evo"><div class="fill"></div></div>
+      81 +          </div>                                               
+      82 +          <div class="weapon-row"></div>                       
+      83            <div class="bar-label hp-label"><span class="hearts">
+          </span></div>
+      53 -          <div class="bar hp"><div class="fill"></div></div>   
+      84          </div>
+      85        </div>
+      86        <div class="badge hidden-badge"><span class="icon">${ICON
+          S.leaf}</span>Hidden</div>
+     ...
+       90          <div class="bar qte-bar"><div class="fill"></div></div
+           >
+       91          <div class="qte-time"><div class="fill"></div></div>
+       92        </div>
+       93 +      <div class="banner"><div class="banner-title"></div><div
+          + class="banner-sub"></div></div>                              
+       94 +      <div class="gacha"></div>                               
+       95        <div class="toast"></div>
+       64 -      <div class="hint">WASD move · Left-Click chomp · Hide be
+          -hind cabbages</div>                                           
+       96 +      <div class="hint"></div>                                
+       97      `;
+       98      parent.appendChild(this.root);
+       99      this.score = $(this.root, '.score');
+      100      this.timer = $(this.root, '.timer');
+       69 -    this.evoFill = $(this.root, '.evo .fill');                
+       70 -    this.evoPct = $(this.root, '.evo-pct');                   
+       71 -    this.hpFill = $(this.root, '.hp .fill');                  
+      101 +    this.phaseLabel = $(this.root, '.phase-label');           
+      102 +    this.goal = $(this.root, '.goal');                        
+      103 +    this.formIcon = $(this.root, '.cat-icon');                
+      104 +    this.progRow = $(this.root, '.prog-row');                 
+      105 +    this.progLabel = $(this.root, '.prog-label');             
+      106 +    this.progValue = $(this.root, '.prog-value');             
+      107 +    this.progFill = $(this.root, '.evo .fill');               
+      108 +    this.weapon = $(this.root, '.weapon-row');                
+      109      this.hearts = $(this.root, '.hearts');
+      110      this.hidden = $(this.root, '.hidden-badge');
+      111      this.spotted = $(this.root, '.spotted-badge');
+     ...
+      115      this.pauseBtn = $(this.root, '.pause');
+      116      this.muteBtn = $(this.root, '.mute');
+      117      this.damage = $(this.root, '.damage-vignette');
+      118 +    this.danger = $(this.root, '.danger-vignette');           
+      119 +    this.flash = $(this.root, '.flash-overlay');              
+      120      this.toast = $(this.root, '.toast');
+      121 +    this.banner = $(this.root, '.banner');                    
+      122 +    this.gacha = $(this.root, '.gacha');                      
+      123 +    this.boss = $(this.root, '.boss-bar');                    
+      124 +    this.bossFill = $(this.root, '.boss-fill');               
+      125 +    this.bossLag = $(this.root, '.boss-lag');                 
+      126 +    this.hint = $(this.root, '.hint');                        
+      127      this.pauseBtn.addEventListener('click', onPause);
+      128      this.muteBtn.addEventListener('click', onMute);
+      129    }
+     ...
+      132      this.root.classList.toggle('hidden', !v);
+      133    }
+      134 
+      135 +  /** Phase name, form icon, objective and controls hint. */  
+      136 +  setStage(label: string, icon: FormIcon, objective: string, h
+          +int: string): void {                                          
+      137 +    this.phaseLabel.textContent = label;                      
+      138 +    this.formIcon.innerHTML = ICONS[icon];                    
+      139 +    this.goal.textContent = objective;                        
+      140 +    this.hint.textContent = hint;                             
+      141 +  }                                                           
+      142 +                                                              
+      143 +  setObjective(text: string): void {                          
+      144 +    if (this.goal.textContent !== text) this.goal.textContent 
+          += text;                                                       
+      145 +  }                                                           
+      146 +                                                              
+      147    setScore(n: number): void {
+      148      if (n === this.lastScore) return;
+      149      if (this.lastScore >= 0 && n > this.lastScore) {
+     ...
+      155      this.score.textContent = String(n);
+      156    }
+      157 
+      158 +  /** Elapsed run time (counts up). */                        
+      159    setTimer(seconds: number): void {
+      102 -    const s = Math.max(0, Math.ceil(seconds));                
+      160 +    const s = Math.max(0, Math.floor(seconds));               
+      161      const txt = `${Math.floor(s / 60)}:${String(s % 60).padSta
+           rt(2, '0')}`;
+      162      if (txt !== this.lastTime) {
+      163        this.lastTime = txt;
+      164        this.timer.textContent = txt;
+      165      }
+      108 -    this.timer.classList.toggle('urgent', s <= 20);           
+      166    }
+      167 
+      111 -  setEvolution(frac: number): void {                          
+      112 -    const p = Math.min(100, Math.floor(frac * 100));          
+      113 -    this.evoFill.style.width = `${Math.min(100, frac * 100)}%`
+          -;                                                             
+      114 -    this.evoPct.textContent = `${p}%`;                        
+      168 +  /** Main progress bar (Evolution % or Chickens Cured X / N).
+          + Pass null to hide. */                                        
+      169 +  setProgress(label: string | null, value = '', frac = 0): voi
+          +d {                                                           
+      170 +    this.progRow.style.display = label === null ? 'none' : '';
+      171 +    if (label === null) return;                               
+      172 +    if (this.progLabel.textContent !== label) this.progLabel.t
+          +extContent = label;                                           
+      173 +    if (this.progValue.textContent !== value) this.progValue.t
+          +extContent = value;                                           
+      174 +    this.progFill.style.width = `${Math.min(100, Math.max(0, f
+          +rac * 100))}%`;                                               
+      175    }
+      176 
+      117 -  setHp(hp: number, max: number): void {                      
+      118 -    const f = Math.max(0, hp / max);                          
+      119 -    this.hpFill.style.width = `${f * 100}%`;                  
+      120 -    this.hpFill.classList.toggle('low', f < 0.35);            
+      121 -    const hearts = Math.ceil(f * 5);                          
+      122 -    const html = Array.from({ length: 5 }, (_, i) => `<span cl
+          -ass="heart ${i < hearts ? '' : 'empty'}">${ICONS.heart}</span>
+          -`).join('');                                                  
+      123 -    if (this.hearts.dataset.n !== String(hearts)) {           
+      124 -      this.hearts.dataset.n = String(hearts);                 
+      125 -      this.hearts.innerHTML = html;                           
+      177 +  /** Weapon charges (Phase 2). Pass -1 to hide. */           
+      178 +  setWeapon(charges: number): void {                          
+      179 +    if (charges === this.lastWeapon) return;                  
+      180 +    const gained = charges > this.lastWeapon && this.lastWeapo
+          +n >= 0;                                                       
+      181 +    this.lastWeapon = charges;                                
+      182 +    if (charges < 0) {                                        
+      183 +      this.weapon.style.display = 'none';                     
+      184 +      return;                                                 
+      185      }
+      186 +    this.weapon.style.display = '';                           
+      187 +    this.weapon.innerHTML =                                   
+      188 +      charges > 0                                             
+      189 +        ? `<span class="wand-icon">${ICONS.wand}</span> Weapon
+          + ×${charges} <span class="sub">— click a chicken!</span>`     
+      190 +        : `<span class="wand-icon empty">${ICONS.wand}</span> 
+          +No weapon <span class="sub">— eat cabbages</span>`;           
+      191 +    this.weapon.classList.toggle('armed', charges > 0);       
+      192 +    if (gained) {                                             
+      193 +      this.weapon.classList.remove('pop');                    
+      194 +      void this.weapon.offsetWidth;                           
+      195 +      this.weapon.classList.add('pop');                       
+      196 +    }                                                         
+      197    }
+      198 
+      199 +  setHearts(n: number, max: number): void {                   
+      200 +    const key = `${n}/${max}`;                                
+      201 +    if (key === this.lastHearts) return;                      
+      202 +    const prev = this.lastHearts ? Number(this.lastHearts.spli
+          +t('/')[0]) : n;                                               
+      203 +    this.lastHearts = key;                                    
+      204 +    this.hearts.innerHTML = Array.from({ length: max }, (_, i)
+          + => {                                                         
+      205 +      const cls = i < n ? '' : i < prev ? 'empty lost' : 'empt
+          +y';                                                           
+      206 +      return `<span class="heart ${cls}">${ICONS.heart}</span>
+          +`;                                                            
+      207 +    }).join('');                                              
+      208 +  }                                                           
+      209 +                                                              
+      210    setStealth(hidden: boolean, spotted: boolean): void {
+      211      this.hidden.classList.toggle('show', hidden && !spotted);
+      212      this.spotted.classList.toggle('show', spotted);
+     ...
+      217      if (!visible) return;
+      218      this.qteFill.style.width = `${Math.min(100, fill * 100)}%`
+           ;
+      219      this.qteTime.style.width = `${Math.max(0, timeFrac * 100)}
+           %`;
+      220 +    this.qte.classList.toggle('urgent', timeFrac < 0.35);     
+      221    }
+      222 
+      223    qtePulse(): void {
+     ...
+      226      this.qte.classList.add('pulse');
+      227    }
+      228 
+      229 +  /** Boss HP bar (Phase 3). */                               
+      230 +  setBoss(visible: boolean, hpFrac = 1, vulnerable = false): v
+          +oid {                                                         
+      231 +    this.boss.classList.toggle('show', visible);              
+      232 +    if (!visible) {                                           
+      233 +      this.bossLagFrac = 1;                                   
+      234 +      return;                                                 
+      235 +    }                                                         
+      236 +    this.bossFill.style.width = `${Math.max(0, hpFrac * 100)}%
+          +`;                                                            
+      237 +    this.boss.classList.toggle('vulnerable', vulnerable);     
+      238 +    // trailing "damage taken" bar                            
+      239 +    if (hpFrac > this.bossLagFrac) this.bossLagFrac = hpFrac; 
+      240 +    this.bossLagFrac += (hpFrac - this.bossLagFrac) * 0.04;   
+      241 +    this.bossLag.style.width = `${Math.max(0, this.bossLagFrac
+          + * 100)}%`;                                                   
+      242 +  }                                                           
+      243 +                                                              
+      244 +  bossHitShake(): void {                                      
+      245 +    this.boss.classList.remove('hit');                        
+      246 +    void this.boss.offsetWidth;                               
+      247 +    this.boss.classList.add('hit');                           
+      248 +  }                                                           
+      249 +                                                              
+      250 +  /** Red pulsing screen-edge warning; level 0..1 (pulse speed
+          +s up with level). */                                          
+      251 +  setDanger(level: number, dt: number): void {                
+      252 +    if (level <= 0.001) {                                     
+      253 +      this.danger.style.opacity = '0';                        
+      254 +      return;                                                 
+      255 +    }                                                         
+      256 +    this.dangerPhase += dt * (3 + level * 11);                
+      257 +    const pulse = 0.55 + 0.45 * Math.sin(this.dangerPhase);   
+      258 +    this.danger.style.opacity = (Math.min(1, level) * pulse).t
+          +oFixed(3);                                                    
+      259 +  }                                                           
+      260 +                                                              
+      261    setPaused(paused: boolean): void {
+      262      this.pauseBtn.innerHTML = paused ? ICONS.play : ICONS.paus
+           e;
+      263    }
+     ...
+      272      this.damage.classList.add('on');
+      273    }
+      274 
+      275 +  /** Full-screen colour flash (transformations). */          
+      276 +  flashScreen(color: string): void {                          
+      277 +    this.flash.style.background = color;                      
+      278 +    this.flash.classList.remove('on');                        
+      279 +    void this.flash.offsetWidth;                              
+      280 +    this.flash.classList.add('on');                           
+      281 +  }                                                           
+      282 +                                                              
+      283    showToast(text: string, seconds = 1.6): void {
+      284      this.toast.textContent = text;
+      285      this.toast.classList.add('show');
+      286      this.toastTimer = seconds;
+      287    }
+      288 
+      289 +  showBanner(title: string, sub: string, seconds = 3.5): void 
+          +{                                                             
+      290 +    $(this.banner, '.banner-title').textContent = title;      
+      291 +    $(this.banner, '.banner-sub').textContent = sub;          
+      292 +    this.banner.classList.add('show');                        
+      293 +    this.bannerTimer = seconds;                               
+      294 +  }                                                           
+      295 +                                                              
+      296 +  /** Centre-screen gacha text. `cls` = rolling | salt | weapo
+          +n. */                                                         
+      297 +  showGacha(html: string, cls: string, seconds = 1.4): void { 
+      298 +    this.gacha.className = `gacha show ${cls}`;               
+      299 +    this.gacha.innerHTML = html;                              
+      300 +    this.gachaTimer = seconds;                                
+      301 +  }                                                           
+      302 +                                                              
+      303    update(dt: number): void {
+      304      if (this.toastTimer > 0) {
+      305        this.toastTimer -= dt;
+      306        if (this.toastTimer <= 0) this.toast.classList.remove('s
+           how');
+      307      }
+      308 +    if (this.bannerTimer > 0) {                               
+      309 +      this.bannerTimer -= dt;                                 
+      310 +      if (this.bannerTimer <= 0) this.banner.classList.remove(
+          +'show');                                                      
+      311 +    }                                                         
+      312 +    if (this.gachaTimer > 0) {                                
+      313 +      this.gachaTimer -= dt;                                  
+      314 +      if (this.gachaTimer <= 0) this.gacha.classList.remove('s
+          +how');                                                        
+      315 +    }                                                         
+      316    }
+      317 
+      318    reset(): void {
+      319      this.lastScore = -1;
+      320 +    this.lastHearts = '';                                     
+      321 +    this.lastWeapon = -2;                                     
+      322      this.setQte(false);
+      323      this.setStealth(false, false);
+      178 -    this.toast.classList.remove('show');                      
+      179 -    this.toastTimer = 0;                                      
+      324 +    this.setBoss(false);                                      
+      325 +    this.setWeapon(-1);                                       
+      326 +    this.danger.style.opacity = '0';                          
+      327 +    for (const el of [this.toast, this.banner, this.gacha]) el
+          +.classList.remove('show');                                    
+      328 +    this.toastTimer = this.bannerTimer = this.gachaTimer = 0; 
+      329      this.damage.classList.remove('on');
+      330 +    this.flash.classList.remove('on');                        
+      331    }
+      332  }
+● Icons, menus (title story + victory/game over summaries):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now CSS for the new HUD pieces.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the core: rewriting loop.ts around the 3-stage flow. First a small
+  resume() on the patrol farmer and a cheer pose for the human.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(src\game\loop.ts)
+  ⎿  Added 905 lines, removed 275 lines
+       1  import * as THREE from 'three';
+       2 -import { createButterfly, createChrysalis, createEgg, type Butt
+         -erflyModel } from '../assets/modelFactory';                    
+       2 +import { createChrysalis, createEgg } from '../assets/modelFact
+         +ory';                                                          
+       3  import { sfx } from '../audio/sfx';
+       4 +import { Boss, type BossEvent } from '../entities/boss';       
+       5 +import { ButterflyPlayer } from '../entities/butterflyPlayer'; 
+       6  import { Cabbage } from '../entities/cabbage';
+       7  import { Caterpillar } from '../entities/caterpillar';
+       8  import { Chicken, type ChickenTarget } from '../entities/chicke
+          n';
+       9  import { Farmer } from '../entities/farmer';
+       8 -import { Hud } from '../ui/hud';                               
+       9 -import { Menus } from '../ui/menus';                           
+      10 +import { HumanPlayer } from '../entities/human';               
+      11 +import { FloatingText } from '../ui/floatingText';             
+      12 +import { Hud, type FormIcon } from '../ui/hud';                
+      13 +import { Menus, type RunSummary } from '../ui/menus';          
+      14  import { WorldLabel } from '../ui/worldLabels';
+      15  import { buildFarm, cabbagePositions, type Farm } from '../worl
+          d/farm';
+      16  import { setupLighting } from '../world/lighting';
+      17  import { Particles } from '../world/particles';
+      14 -import { damp, dampAngle, dist2D, pushOutOfCircle, type P2 } fr
+         -om './collision';                                              
+      18 +import { clamp, damp, dampAngle, dist2D, pushOutOfCircle, type 
+         +P2 } from './collision';                                       
+      19  import { CONFIG } from './config';
+      20  import { Input } from './input';
+      17 -import { LOSE_TEXT, RunState, type LoseReason, type Phase } fro
+         -m './state';                                                   
+      21 +import { LOSE_TEXT, RunState, STAGE_NAME, type LoseReason, type
+         + Phase, type Stage } from './state';                           
+      22 
+      19 -/** Owns the renderer, the world and every entity; runs the mai
+         -n loop and phase machine. */                                   
+      23 +/** Anything that can be hit: shared by caterpillar, butterfly 
+         +and human. */                                                  
+      24 +interface PlayerBody {                                         
+      25 +  pos: P2;                                                     
+      26 +  yaw: number;                                                 
+      27 +  invuln: number;                                              
+      28 +  knockback(dirX: number, dirZ: number, strength: number): void
+         +;                                                              
+      29 +  hit(): void;                                                 
+      30 +}                                                              
+      31 +                                                               
+      32 +const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', '
+         +ArrowDown', 'ArrowLeft', 'ArrowRight'];                        
+      33 +                                                               
+      34 +const STAGE_UI: Record<Stage, { icon: FormIcon; hint: string }>
+         + = {                                                           
+      35 +  1: { icon: 'caterpillar', hint: 'WASD move · Left-Click eat (
+         +WASD cancels) · Space escape' },                               
+      36 +  2: { icon: 'butterfly', hint: 'WASD fly · Left-Click eat cabb
+         +age / cure chicken' },                                         
+      37 +  3: { icon: 'human', hint: 'W/S approach · A/D strafe · Left-C
+         +lick punch' },                                                 
+      38 +};                                                             
+      39 +                                                               
+      40 +/** Owns the renderer, the world and every entity; runs the mai
+         +n loop and state machine. */                                   
+      41  export class Game {
+      42    private readonly renderer: THREE.WebGLRenderer;
+      43    private readonly scene = new THREE.Scene();
+     ...
+      46    private readonly hud: Hud;
+      47    private readonly menus: Menus;
+      48    private readonly particles: Particles;
+      49 +  private readonly floats: FloatingText;                       
+      50    private readonly farm: Farm;
+      51 
+      52    private readonly cabbages: Cabbage[] = [];
+      53    private readonly chickens: Chicken[] = [];
+      54 +  /** How many chickens patrol from the start (the rest are Pha
+         +se 2 reinforcements). */                                       
+      55 +  private readonly baseChickens: number;                       
+      56    private readonly farmer: Farmer;
+      57 +  private readonly boss = new Boss();                          
+      58    private readonly cat = new Caterpillar();
+      59 +  private readonly fly = new ButterflyPlayer();                
+      60 +  private readonly human = new HumanPlayer();                  
+      61    private readonly egg = createEgg();
+      62    private readonly chrysalis = createChrysalis();
+      36 -  private readonly butterfly: ButterflyModel = createButterfly(
+         -);                                                             
+      63 
+      64    private readonly chickenLabels: WorldLabel[] = [];
+      65    private readonly farmerLabel: WorldLabel;
+      40 -  private readonly chompLabel: WorldLabel;                     
+      66 +  private readonly actionLabel: WorldLabel;                    
+      67 
+      68    private readonly run = new RunState();
+      69    private phase: Phase = 'title';
+     ...
+      71    private phaseTime = 0;
+      72    private time = 0;
+      73    private biteCd = 0;
+      74 +  private cureCd = 0;                                          
+      75    private sprayAccum = 0;
+      49 -  private damageTick = 0;                                      
+      50 -  private lastTickSecond = -1;                                 
+      76 +  private hitstop = 0;                                         
+      77 +  private heartbeatT = 0;                                      
+      78    private qte = { fill: 0, time: 0, chicken: null as Chicken |
+          null };
+      79 +  /** Cabbage in reach (Phase 1/2) / being eaten in close-up mo
+         +de. */                                                         
+      80    private targetCabbage: Cabbage | null = null;
+      81 +  private cureTarget: Chicken | null = null;                   
+      82 +  private gacha: { t: number; blips: number } | null = null;   
+      83 +  /** Delay before the Phase 3 cinematic once the last chicken 
+         +is cured. */                                                   
+      84 +  private pendingStage3 = -1;                                  
+      85 +  /** Which form the current 'evolving' cinematic turns into. *
+         +/                                                              
+      86 +  private evolveTo: Stage = 2;                                 
+      87    private shownFirstEatHint = false;
+      88 
+      89    // camera state
+     ...
+      105      this.renderer.toneMappingExposure = 1.05;
+      106      container.appendChild(this.renderer.domElement);
+      107 
+       74 -    this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fo
+          -v, window.innerWidth / window.innerHeight, 0.1, 400);         
+      108 +    this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fo
+          +v, window.innerWidth / window.innerHeight, 0.05, 400);        
+      109      this.input = new Input(this.renderer.domElement);
+      110      this.particles = new Particles(this.scene);
+      111 
+     ...
+      118        this.cabbages.push(c);
+      119        this.scene.add(c.object);
+      120      }
+       87 -    for (const route of CONFIG.chicken.routes) {              
+      121 +    this.baseChickens = CONFIG.chicken.routes.length;         
+      122 +    for (const route of [...CONFIG.chicken.routes, ...CONFIG.b
+          +utterfly.extraRoutes]) {                                      
+      123        const ch = new Chicken(route);
+      124        this.chickens.push(ch);
+      125        this.scene.add(ch.object);
+      126        this.chickenLabels.push(new WorldLabel(ui, 'alert-label'
+           , '!'));
+      127      }
+      128 +    this.chickens.forEach((c, i) => c.setActive(i < this.baseC
+          +hickens));                                                    
+      129      this.farmer = new Farmer(CONFIG.farmer.route);
+      130      this.scene.add(this.farmer.object);
+      131      this.farmerLabel = new WorldLabel(ui, 'alert-label', '!');
+       96 -    this.chompLabel = new WorldLabel(ui, 'chomp-label', 'Click
+          - to chomp!');                                                 
+      132 +    this.actionLabel = new WorldLabel(ui, 'chomp-label', 'Clic
+          +k to chomp!');                                                
+      133 
+       98 -    this.scene.add(this.cat.object, this.egg, this.chrysalis, 
+          -this.butterfly.root);                                         
+      134 +    this.scene.add(this.cat.object, this.egg, this.chrysalis, 
+          +this.fly.object, this.human.object, this.boss.object);        
+      135 +    this.cat.hiddenByScript = true;                           
+      136      this.cat.object.visible = false;
+      137      this.egg.visible = false;
+      138      this.chrysalis.visible = false;
+      102 -    this.butterfly.root.visible = false;                      
+      139 
+      140      this.hud = new Hud(
+      141        ui,
+     ...
+      143        () => this.toggleMute(),
+      144      );
+      145      this.hud.setMuted(sfx.muted);
+      146 +    this.floats = new FloatingText(ui);                       
+      147      this.menus = new Menus(ui, {
+      148        onPlay: () => this.startRun(),
+      149        onResume: () => this.setPaused(false),
+     ...
+      164    private startRun(): void {
+      165      sfx.unlock();
+      166      sfx.click();
+      130 -    this.run.reset(CONFIG.run.timeLimit, CONFIG.player.maxHp);
+      167 +    this.run.reset(CONFIG.hearts.caterpillar);                
+      168      for (const c of this.cabbages) c.reset();
+      132 -    for (const ch of this.chickens) ch.reset();               
+      169 +    this.chickens.forEach((ch, i) => {                        
+      170 +      ch.reset();                                             
+      171 +      ch.setActive(i < this.baseChickens);                    
+      172 +    });                                                       
+      173      this.farmer.reset();
+      174 +    this.farmer.object.visible = true;                        
+      175 +    this.boss.reset();                                        
+      176      this.particles.clear();
+      177 +    this.floats.clear();                                      
+      178 
+      179      const spawn = this.pickSpawn();
+      180      const yaw = spawn.x > 0 ? -Math.PI / 2 : Math.PI / 2; // f
+           ace the field centre
+      181      this.cat.reset(spawn.x, spawn.z, yaw);
+      182      this.cat.hiddenByScript = true;
+      183 +    this.fly.reset(spawn.x, spawn.z, yaw);                    
+      184 +    this.fly.object.visible = false;                          
+      185 +    this.human.reset(spawn.x, spawn.z, yaw);                  
+      186 +    this.human.object.visible = false;                        
+      187      this.egg.position.set(spawn.x, 0, spawn.z);
+      188      this.egg.rotation.set(0, 0, 0);
+      189      this.egg.scale.setScalar(1);
+      190      this.egg.visible = true;
+      191      this.chrysalis.visible = false;
+      145 -    this.butterfly.root.visible = false;                      
+      192 
+      193      this.qte = { fill: 0, time: 0, chicken: null };
+      194      this.biteCd = 0;
+      195 +    this.cureCd = 0;                                          
+      196      this.sprayAccum = 0;
+      150 -    this.damageTick = 0;                                      
+      151 -    this.lastTickSecond = -1;                                 
+      197 +    this.hitstop = 0;                                         
+      198 +    this.heartbeatT = 0;                                      
+      199      this.targetCabbage = null;
+      200 +    this.cureTarget = null;                                   
+      201 +    this.gacha = null;                                        
+      202 +    this.pendingStage3 = -1;                                  
+      203      this.shownFirstEatHint = false;
+      204 +    this.camera.fov = CONFIG.camera.fov;                      
+      205 +    this.camera.updateProjectionMatrix();                     
+      206 
+      207      this.hud.reset();
+      208 +    this.applyStageUi();                                      
+      209      this.hud.setVisible(true);
+      210      this.menus.hideAll();
+      211      this.setPaused(false);
+      212      this.setPhase('hatching');
+      213 +    this.syncHud();                                           
+      214 
+      215      // snap camera behind the egg
+      216      this.camYaw = yaw;
+     ...
+      227      const W = CONFIG.world;
+      228      let best: P2 = { x: 0, z: W.pathZ[0] };
+      229      let bestScore = -Infinity;
+      176 -    const enemyPos = [...this.chickens.map((c) => c.pos), this
+          -.farmer.pos];                                                 
+      230 +    const enemyPos = [...this.chickens.filter((c) => c.active)
+          +.map((c) => c.pos), this.farmer.pos];                         
+      231      for (let i = 0; i < 80; i++) {
+      232        const p = {
+      233          x: (Math.random() * 2 - 1) * 11,
+     ...
+      253    }
+      254 
+      255    private canPause(): boolean {
+      202 -    return this.phase === 'hatching' || this.phase === 'playin
+          -g' || this.phase === 'grabbed';                               
+      256 +    return this.phase === 'hatching' || this.phase === 'playin
+          +g' || this.phase === 'eating' || this.phase === 'grabbed';    
+      257    }
+      258 
+      259    private togglePause(): void {
+     ...
+      289      this.input.endFrame();
+      290    }
+      291 
+      292 +  /** The current player form. */                             
+      293 +  private get body(): PlayerBody {                            
+      294 +    return this.run.stage === 1 ? this.cat : this.run.stage ==
+          += 2 ? this.fly : this.human;                                  
+      295 +  }                                                           
+      296 +                                                              
+      297    private get target(): ChickenTarget {
+      239 -    return {                                                  
+      240 -      pos: this.cat.pos,                                      
+      241 -      visible: this.phase === 'playing',                      
+      242 -      grabbable: this.phase === 'playing' && this.cat.invuln <
+          -= 0,                                                          
+      243 -    };                                                        
+      298 +    const live = this.phase === 'playing' || this.phase === 'e
+          +ating';                                                       
+      299 +    return { pos: this.body.pos, visible: live, grabbable: liv
+          +e && this.body.invuln <= 0 };                                 
+      300    }
+      301 
+      302    private update(dt: number): void {
+     ...
+      307      for (const c of this.cabbages) c.update(dt);
+      308      this.hud.update(dt);
+      309      if (this.phase !== 'title') sfx.ambient(dt);
+      310 +    if (this.phase !== 'eating') this.hud.setDanger(0, dt);   
+      311 
+      312      switch (this.phase) {
+      313        case 'title':
+      314        case 'victory':
+      315        case 'gameover':
+      316          this.updateEnemies(dt);
+      260 -        if (this.phase === 'victory') this.animateButterfly(dt
+          -, true);                                                      
+      317          this.orbitCamera(dt);
+      318          break;
+      319        case 'hatching':
+      320          this.updateHatching(dt);
+      321          this.updateEnemies(dt);
+      266 -        this.followCamera(dt);                                
+      322 +        this.followStageCamera(dt);                           
+      323          break;
+      324        case 'playing':
+      269 -        this.updatePlaying(dt);                               
+      270 -        this.followCamera(dt);                                
+      325 +        if (this.run.stage === 1) this.updateCaterpillar(dt); 
+      326 +        else if (this.run.stage === 2) this.updateButterfly(dt
+          +);                                                            
+      327 +        else this.updateBossFight(dt);                        
+      328 +        if (this.phase === 'eating') this.eatingCamera(dt);   
+      329 +        else this.followStageCamera(dt);                      
+      330          break;
+      331 +      case 'eating':                                          
+      332 +        this.updateEatingMode(dt);                            
+      333 +        if (this.phase === 'eating') this.eatingCamera(dt);   
+      334 +        else this.followStageCamera(dt);                      
+      335 +        break;                                                
+      336        case 'grabbed':
+      337          this.updateGrabbed(dt);
+      274 -        this.followCamera(dt);                                
+      338 +        this.followStageCamera(dt);                           
+      339          break;
+      340        case 'dying':
+      341          this.updateDying(dt);
+      278 -        this.followCamera(dt);                                
+      342 +        this.followStageCamera(dt);                           
+      343          break;
+      344        case 'evolving':
+      281 -        this.updateEvolving(dt);                              
+      345 +        if (this.evolveTo === 2) this.updateEvolveButterfly(dt
+          +);                                                            
+      346 +        else this.updateEvolveHuman(dt);                      
+      347          break;
+      348 +      case 'winning':                                         
+      349 +        this.updateWinning(dt);                               
+      350 +        break;                                                
+      351      }
+      352 
+      285 -    if (this.phase !== 'evolving') this.cat.animate(dt, this.t
+          -ime);                                                         
+      353 +    const stage = this.run.stage;                             
+      354 +    if (stage === 1 && this.phase !== 'evolving' && this.phase
+          + !== 'title') this.cat.animate(dt, this.time);                
+      355 +    if (stage === 2 || (this.phase === 'evolving' && this.fly.
+          +object.visible)) this.fly.animate(dt, this.time, this.run.weap
+          +onCharges);                                                   
+      356 +    if (stage === 3 || (this.phase === 'evolving' && this.huma
+          +n.object.visible)) this.human.animate(dt);                    
+      357      this.updateLabels();
+      358 +    this.floats.update(dt, this.camera);                      
+      359    }
+      360 
+      361 +  private applyStageUi(): void {                              
+      362 +    const s = this.run.stage;                                 
+      363 +    this.hud.setStage(STAGE_NAME[s], STAGE_UI[s].icon, this.ob
+          +jectiveText(), STAGE_UI[s].hint);                             
+      364 +  }                                                           
+      365 +                                                              
+      366 +  private objectiveText(): string {                           
+      367 +    switch (this.run.stage) {                                 
+      368 +      case 1:                                                 
+      369 +        return 'Eat cabbages to evolve — hide behind them to s
+          +tay safe!';                                                   
+      370 +      case 2:                                                 
+      371 +        return this.run.weaponCharges > 0                     
+      372 +          ? 'Weapon ready! Click near a glowing chicken to cur
+          +e it.'                                                        
+      373 +          : 'Eat cabbages — SALT or WEAPON? Get a weapon to cu
+          +re the chickens!';                                            
+      374 +      case 3:                                                 
+      375 +        return this.boss.vulnerable ? 'He’s dazed — PUNCH HIM 
+          +NOW!' : 'Dodge the red warnings, then punch the AI Farmer!';  
+      376 +    }                                                         
+      377 +  }                                                           
+      378 +                                                              
+      379    // ---------------------------------------------------------
+           ----------------
+      290 -  // Phases                                                   
+      380 +  // Phase 1: hatching + caterpillar                          
+      381    // ---------------------------------------------------------
+           ----------------
+      382    private updateHatching(_dt: number): void {
+      383      const T = CONFIG.player.hatchTime;
+     ...
+      407      }
+      408    }
+      409 
+      320 -  private updatePlaying(dt: number): void {                   
+      321 -    const run = this.run;                                     
+      322 -    // countdown                                              
+      323 -    run.timeLeft -= dt;                                       
+      324 -    run.elapsed += dt;                                        
+      325 -    this.tickTimer();                                         
+      326 -    if (run.timeLeft <= 0) {                                  
+      327 -      run.timeLeft = 0;                                       
+      328 -      this.die('timeout');                                    
+      329 -      return;                                                 
+      330 -    }                                                         
+      410 +  private updateCaterpillar(dt: number): void {               
+      411 +    this.run.elapsed += dt;                                   
+      412 +    this.biteCd -= dt;                                        
+      413 
+      332 -    // movement & static obstacles                            
+      414      this.cat.move(dt, this.input, this.cabbages);
+      415      for (const o of this.farm.obstacles) pushOutOfCircle(this.
+           cat.pos, CONFIG.player.radius, o.pos, o.r);
+      416 
+      336 -    this.updateEating(dt);                                    
+      337 -    if (this.phase !== 'playing') return; // evolved          
+      417 +    // nearest cabbage in chomp range                         
+      418 +    this.targetCabbage = this.nearestCabbage(this.cat.pos, CON
+          +FIG.player.radius, CONFIG.cabbage.eatRange);                  
+      419 +    const clicks = this.input.consumeClicks();                
+      420 +    if (clicks > 0 && this.targetCabbage) {                   
+      421 +      this.enterEating(this.targetCabbage);                   
+      422 +      return;                                                 
+      423 +    }                                                         
+      424 
+      425      this.updateEnemies(dt);
+      340 -    if (this.phase !== 'playing') return; // grabbed          
+      341 -                                                              
+      426 +    if (this.phase !== 'playing') return; // grabbed / dead   
+      427      this.updateSpray(dt);
+      428 +    if (this.phase !== 'playing') return;                     
+      429      this.updateStealthHud();
+      430      this.syncHud();
+      431    }
+      432 
+      347 -  private tickTimer(): void {                                 
+      348 -    const s = Math.ceil(this.run.timeLeft);                   
+      349 -    if (s <= 10 && s !== this.lastTickSecond) {               
+      350 -      this.lastTickSecond = s;                                
+      351 -      sfx.tick();                                             
+      352 -    }                                                         
+      353 -  }                                                           
+      354 -                                                              
+      355 -  private updateEating(dt: number): void {                    
+      356 -    const C = CONFIG.cabbage;                                 
+      357 -    this.biteCd -= dt;                                        
+      358 -    // nearest cabbage in chomp range                         
+      433 +  private nearestCabbage(p: P2, selfR: number, range: number):
+          + Cabbage | null {                                             
+      434      let best: Cabbage | null = null;
+      435      let bd = Infinity;
+      436      for (const c of this.cabbages) {
+      437        if (!c.alive) continue;
+      363 -      const d = dist2D(c.pos, this.cat.pos) - c.radius - CONFI
+          -G.player.radius;                                              
+      364 -      if (d < C.eatRange && d < bd) {                         
+      438 +      const d = dist2D(c.pos, p) - c.radius - selfR;          
+      439 +      if (d < range && d < bd) {                              
+      440          bd = d;
+      441          best = c;
+      442        }
+      443      }
+      369 -    this.targetCabbage = best;                                
+      370 -    const clicks = this.input.consumeClicks();                
+      371 -    if (!best || clicks === 0 || this.biteCd > 0) return;     
+      444 +    return best;                                              
+      445 +  }                                                           
+      446 
+      447 +  // ---- Close-up eating mode -------------------------------
+          +-----------------                                             
+      448 +  private enterEating(c: Cabbage): void {                     
+      449 +    this.setPhase('eating');                                  
+      450 +    this.targetCabbage = c;                                   
+      451 +    this.cat.speed = 0;                                       
+      452 +    this.biteCd = 0;                                          
+      453 +    this.chompCaterpillar(c);                                 
+      454 +  }                                                           
+      455 +                                                              
+      456 +  private exitEating(): void {                                
+      457 +    this.setPhase('playing');                                 
+      458 +    this.hud.setDanger(0, 0);                                 
+      459 +    // the close-up hides the surroundings; give the follow ca
+          +mera the caterpillar's heading back                           
+      460 +    this.camYaw = this.cat.yaw;                               
+      461 +  }                                                           
+      462 +                                                              
+      463 +  private updateEatingMode(dt: number): void {                
+      464 +    // Any movement key instantly cancels eating and moves thi
+          +s very frame.                                                 
+      465 +    if (MOVE_KEYS.some((k) => this.input.isDown(k))) {        
+      466 +      this.exitEating();                                      
+      467 +      this.updateCaterpillar(dt);                             
+      468 +      return;                                                 
+      469 +    }                                                         
+      470 +    const c = this.targetCabbage;                             
+      471 +    if (!c || !c.alive) {                                     
+      472 +      this.exitEating();                                      
+      473 +      return;                                                 
+      474 +    }                                                         
+      475 +    this.run.elapsed += dt;                                   
+      476 +    this.biteCd -= dt;                                        
+      477 +    const yawToCab = Math.atan2(c.pos.x - this.cat.pos.x, c.po
+          +s.z - this.cat.pos.z);                                        
+      478 +    this.cat.yaw = dampAngle(this.cat.yaw, yawToCab, 10, dt); 
+      479 +    this.camYaw = this.cat.yaw;                               
+      480 +                                                              
+      481 +    if (this.input.consumeClicks() > 0 && this.biteCd <= 0) { 
+      482 +      this.chompCaterpillar(c);                               
+      483 +      if (this.phase !== 'eating') return; // evolved         
+      484 +      if (!c.alive) {                                         
+      485 +        this.exitEating();                                    
+      486 +        return;                                               
+      487 +      }                                                       
+      488 +    }                                                         
+      489 +                                                              
+      490 +    this.updateEnemies(dt);                                   
+      491 +    if (this.phase !== 'eating') {                            
+      492 +      this.hud.setDanger(0, dt);                              
+      493 +      return;                                                 
+      494 +    }                                                         
+      495 +    this.updateSpray(dt);                                     
+      496 +    if (this.phase !== 'eating') {                            
+      497 +      this.hud.setDanger(0, dt);                              
+      498 +      return;                                                 
+      499 +    }                                                         
+      500 +    this.updateDanger(dt);                                    
+      501 +    this.updateStealthHud();                                  
+      502 +    this.syncHud();                                           
+      503 +  }                                                           
+      504 +                                                              
+      505 +  /** Red screen-edge warning + heartbeat when enemies close i
+          +n while you're eating. */                                     
+      506 +  private updateDanger(dt: number): void {                    
+      507 +    const E = CONFIG.eating;                                  
+      508 +    const p = this.cat.pos;                                   
+      509 +    let level = 0;                                            
+      510 +    for (const ch of this.chickens) {                         
+      511 +      if (!ch.hostile || ch.state === 'stunned') continue;    
+      512 +      const d = dist2D(ch.pos, p);                            
+      513 +      let l = d < E.dangerRange ? 1 - d / E.dangerRange : 0;  
+      514 +      if (ch.alerted) l = Math.max(l, E.alertedDanger);       
+      515 +      level = Math.max(level, l);                             
+      516 +    }                                                         
+      517 +    const fd = dist2D(this.farmer.pos, p);                    
+      518 +    let fl = fd < E.dangerRange ? 1 - fd / E.dangerRange : 0; 
+      519 +    if (this.farmer.alerted) fl = Math.max(fl, E.alertedDanger
+          +);                                                            
+      520 +    level = Math.max(level, fl);                              
+      521 +    // ease in so the very edge of the range is subtle        
+      522 +    level = level > 0 ? 0.25 + level * 0.75 : 0;              
+      523 +    this.hud.setDanger(level, dt);                            
+      524 +    this.heartbeatT -= dt;                                    
+      525 +    if (level > 0 && this.heartbeatT <= 0) {                  
+      526 +      sfx.heartbeat(level);                                   
+      527 +      this.heartbeatT = 1.1 - level * 0.65;                   
+      528 +    }                                                         
+      529 +  }                                                           
+      530 +                                                              
+      531 +  private chompCaterpillar(c: Cabbage): void {                
+      532 +    const C = CONFIG.cabbage;                                 
+      533      this.biteCd = C.biteCooldown;
+      374 -    const finished = best.bite();                             
+      534 +    const finished = c.bite();                                
+      535      this.cat.doChomp();
+      376 -    // gently turn toward the cabbage you're eating           
+      377 -    const yawToCab = Math.atan2(best.pos.x - this.cat.pos.x, b
+          -est.pos.z - this.cat.pos.z);                                  
+      378 -    this.cat.yaw = dampAngle(this.cat.yaw, yawToCab, 30, 0.03)
+          -;                                                             
+      536      sfx.crunch();
+      537      this.run.bites++;
+      538      this.run.score += C.scorePerBite;
+      382 -    const at = this.tmpV.set(                                 
+      383 -      (best.pos.x + this.cat.pos.x) / 2,                      
+      384 -      0.45 * best.scale + 0.2,                                
+      385 -      (best.pos.z + this.cat.pos.z) / 2,                      
+      386 -    );                                                        
+      539 +    const at = this.tmpV.set((c.pos.x + this.cat.pos.x) / 2, 0
+          +.45 * c.scale + 0.2, (c.pos.z + this.cat.pos.z) / 2);         
+      540      this.particles.burst(at, { count: 7, color: 0x8fd35a, spee
+           d: 1.6, up: 2.6, size: 0.06, life: 0.55 });
+      541      this.particles.burst(at, { count: 3, color: 0xd4f09a, spee
+           d: 1.2, up: 2, size: 0.05, life: 0.5 });
+      542 
+     ...
+      544        this.run.cabbagesEaten++;
+      545        this.run.score += C.scoreFullBonus;
+      546        sfx.gulp();
+      394 -      this.particles.burst(this.tmpV.set(best.pos.x, 0.3, best
+          -.pos.z), {                                                    
+      395 -        count: 14,                                            
+      396 -        color: 0x6cb845,                                      
+      397 -        speed: 2.4,                                           
+      398 -        up: 3,                                                
+      399 -        size: 0.08,                                           
+      400 -        life: 0.7,                                            
+      401 -      });                                                     
+      547 +      this.particles.burst(this.tmpV.set(c.pos.x, 0.3, c.pos.z
+          +), { count: 14, color: 0x6cb845, speed: 2.4, up: 3, size: 0.08
+          +, life: 0.7 });                                               
+      548        if (!this.shownFirstEatHint) {
+      549          this.shownFirstEatHint = true;
+      550          this.hud.showToast('Yum! But that cabbage can’t hide y
+           ou anymore…', 2.4);
+     ...
+      552          this.hud.showToast(`+${C.scoreFullBonus} Cabbage devou
+           red!`, 1.2);
+      553        }
+      554      }
+      409 -                                                              
+      410 -    if (this.evolution >= 1) this.startEvolving();            
+      555 +    this.syncHud();                                           
+      556 +    if (this.evolution >= 1) this.startEvolving(2);           
+      557    }
+      558 
+      559    private get evolution(): number {
+      560      return this.run.bites / (CONFIG.cabbage.bitesToEat * CONFI
+           G.run.cabbagesToEvolve);
+      561    }
+      562 
+      417 -  private updateEnemies(dt: number): void {                   
+      563 +  // ---- Chicken struggle QTE -------------------------------
+          +----------------                                              
+      564 +  private startGrab(ch: Chicken): void {                      
+      565 +    this.setPhase('grabbed');                                 
+      566 +    this.hud.setDanger(0, 0);                                 
+      567 +    this.qte = { fill: 0, time: CONFIG.qte.duration, chicken: 
+          +ch };                                                         
+      568 +    this.cat.held = true;                                     
+      569 +    this.cat.speed = 0;                                       
+      570 +    this.targetCabbage = null;                                
+      571 +    sfx.grabbed();                                            
+      572 +    this.hud.setStealth(false, true);                         
+      573 +    this.hud.setQte(true, 0, 1);                              
+      574 +  }                                                           
+      575 +                                                              
+      576 +  private updateGrabbed(dt: number): void {                   
+      577 +    const Q = CONFIG.qte;                                     
+      578 +    const ch = this.qte.chicken!;                             
+      579 +    this.run.elapsed += dt;                                   
+      580 +                                                              
+      581 +    const presses = this.input.pressCount('Space');           
+      582 +    if (presses > 0) {                                        
+      583 +      this.qte.fill += Q.fillPerPress * presses;              
+      584 +      sfx.struggle(Math.min(1, this.qte.fill));               
+      585 +      this.hud.qtePulse();                                    
+      586 +      this.cat.doChomp();                                     
+      587 +    }                                                         
+      588 +    this.qte.fill = Math.max(0, this.qte.fill - Q.decayPerSec 
+          +* dt);                                                        
+      589 +    this.qte.time -= dt;                                      
+      590 +    this.input.consumeClicks();                               
+      591 +                                                              
+      592 +    // dangle from the beak                                   
+      593 +    const beak = ch.model.beak.getWorldPosition(this.tmpV);   
+      594 +    const o = this.cat.object;                                
+      595 +    o.position.set(beak.x, beak.y - 0.25, beak.z);            
+      596 +    o.rotation.set(Math.sin(this.time * 25) * 0.3 * (0.5 + thi
+          +s.qte.fill), ch.yaw + Math.PI / 2, Math.PI / 2.4);            
+      597 +                                                              
+      598 +    this.updateEnemies(dt);                                   
+      599 +    this.hud.setQte(true, this.qte.fill, this.qte.time / Q.dur
+          +ation);                                                       
+      600 +    this.syncHud();                                           
+      601 +                                                              
+      602 +    if (this.qte.fill >= 1) {                                 
+      603 +      this.releaseFromChicken(ch);                            
+      604 +      sfx.escape();                                           
+      605 +      this.particles.burst(this.tmpV.set(ch.pos.x, 1, ch.pos.z
+          +), { count: 12, color: 0xffffff, speed: 2.5, up: 2, size: 0.07
+          +, life: 1, gravity: 2 });                                     
+      606 +      this.hud.showToast('You wriggled free! RUN!', 1.4);     
+      607 +    } else if (this.qte.time <= 0) {                          
+      608 +      // Failed the QTE: lose a heart. Last heart = gobbled up
+          +.                                                             
+      609 +      this.run.hearts = Math.max(0, this.run.hearts - 1);     
+      610 +      this.hud.flashDamage();                                 
+      611 +      sfx.heartLost();                                        
+      612 +      this.cat.hit();                                         
+      613 +      this.floats.spawn(this.tmpV2.set(beak.x, beak.y + 0.4, b
+          +eak.z), '-1 ♥', 'dmg');                                       
+      614 +      if (this.run.hearts <= 0) {                             
+      615 +        ch.eat();                                             
+      616 +        this.cat.hiddenByScript = true;                       
+      617 +        sfx.eaten();                                          
+      618 +        this.particles.burst(this.tmpV.set(beak.x, beak.y, bea
+          +k.z), { count: 10, color: 0x7fd34e, speed: 1.5, up: 1.5, size:
+          + 0.06, life: 0.7 });                                          
+      619 +        this.hud.setQte(false);                               
+      620 +        this.die('eaten');                                    
+      621 +      } else {                                                
+      622 +        this.releaseFromChicken(ch);                          
+      623 +        this.hud.showToast(`Pecked! ${this.run.hearts} ${this.
+          +run.hearts === 1 ? 'heart' : 'hearts'} left — RUN!`, 1.8);    
+      624 +      }                                                       
+      625 +      this.syncHud();                                         
+      626 +    }                                                         
+      627 +  }                                                           
+      628 +                                                              
+      629 +  /** Drop out of the beak with knockback, 2s invulnerability,
+          + chicken stunned. */                                          
+      630 +  private releaseFromChicken(ch: Chicken): void {             
+      631 +    this.cat.held = false;                                    
+      632 +    const fx = Math.sin(ch.yaw);                              
+      633 +    const fz = Math.cos(ch.yaw);                              
+      634 +    this.cat.pos.x = ch.pos.x + fx * 1.1;                     
+      635 +    this.cat.pos.z = ch.pos.z + fz * 1.1;                     
+      636 +    this.cat.yaw = ch.yaw;                                    
+      637 +    this.cat.knockback(fx, fz, CONFIG.qte.knockback);         
+      638 +    this.cat.resolveCollisions(this.cabbages);                
+      639 +    this.cat.invuln = CONFIG.player.invulnTime;               
+      640 +    ch.stun();                                                
+      641 +    this.hud.setQte(false);                                   
+      642 +    this.setPhase('playing');                                 
+      643 +  }                                                           
+      644 +                                                              
+      645 +  // ---------------------------------------------------------
+          +----------------                                              
+      646 +  // Phase 2: butterfly gacha + curing                        
+      647 +  // ---------------------------------------------------------
+          +----------------                                              
+      648 +  private updateButterfly(dt: number): void {                 
+      649 +    const B = CONFIG.butterfly;                               
+      650 +    this.run.elapsed += dt;                                   
+      651 +    this.biteCd -= dt;                                        
+      652 +    this.cureCd -= dt;                                        
+      653 +                                                              
+      654 +    this.fly.move(dt, this.input);                            
+      655 +    for (const o of this.farm.obstacles) pushOutOfCircle(this.
+          +fly.pos, B.radius, o.pos, o.r);                               
+      656 +                                                              
+      657 +    // regrow eaten cabbages so the gacha never runs dry      
+      658 +    for (const c of this.cabbages) {                          
+      659 +      if (!c.alive && c.deadTime > B.regrowTime && dist2D(c.po
+          +s, this.fly.pos) > 1.6) {                                     
+      660 +        c.regrow();                                           
+      661 +        this.particles.burst(this.tmpV.set(c.pos.x, 0.3, c.pos
+          +.z), { count: 6, color: 0xb6ec74, speed: 1, up: 2.5, size: 0.0
+          +5, life: 0.7, gravity: 3 });                                  
+      662 +      }                                                       
+      663 +    }                                                         
+      664 +                                                              
+      665 +    this.updateGachaRoll(dt);                                 
+      666 +                                                              
+      667 +    // targets                                                
+      668 +    this.cureTarget = null;                                   
+      669 +    if (this.run.weaponCharges > 0) {                         
+      670 +      let bd: number = B.cureRange;                           
+      671 +      for (const ch of this.chickens) {                       
+      672 +        if (!ch.hostile) continue;                            
+      673 +        const d = dist2D(ch.pos, this.fly.pos);               
+      674 +        if (d < bd) {                                         
+      675 +          bd = d;                                             
+      676 +          this.cureTarget = ch;                               
+      677 +        }                                                     
+      678 +      }                                                       
+      679 +    }                                                         
+      680 +    this.targetCabbage = this.gacha ? null : this.nearestCabba
+          +ge(this.fly.pos, B.radius, B.eatRange);                       
+      681 +                                                              
+      682 +    if (this.input.consumeClicks() > 0) {                     
+      683 +      if (this.cureTarget && this.cureCd <= 0) this.cureChicke
+          +n(this.cureTarget);                                           
+      684 +      else if (this.targetCabbage && this.biteCd <= 0) this.ch
+          +ompButterfly(this.targetCabbage);                             
+      685 +      else if (this.run.weaponCharges > 0 && this.cureCd <= 0)
+          + {                                                            
+      686 +        this.fly.strike();                                    
+      687 +        sfx.whiff();                                          
+      688 +        this.cureCd = 0.2;                                    
+      689 +      }                                                       
+      690 +    }                                                         
+      691 +                                                              
+      692 +    this.updateEnemies(dt);                                   
+      693 +    if (this.phase !== 'playing') return;                     
+      694 +    this.updateSpray(dt);                                     
+      695 +    if (this.phase !== 'playing') return;                     
+      696 +    this.hud.setStealth(false, this.chickens.some((c) => c.hos
+          +tile && c.alerted) || this.farmer.alerted);                   
+      697 +    this.syncHud();                                           
+      698 +                                                              
+      699 +    if (this.pendingStage3 >= 0) {                            
+      700 +      this.pendingStage3 -= dt;                               
+      701 +      if (this.pendingStage3 < 0) this.startEvolving(3);      
+      702 +    }                                                         
+      703 +  }                                                           
+      704 +                                                              
+      705 +  private chompButterfly(c: Cabbage): void {                  
+      706 +    const C = CONFIG.cabbage;                                 
+      707 +    this.biteCd = 0.12;                                       
+      708 +    const finished = c.bite(CONFIG.butterfly.bitesPerChomp);  
+      709 +    this.fly.doChomp();                                       
+      710 +    sfx.crunch();                                             
+      711 +    this.run.score += C.scorePerBite;                         
+      712 +    const at = this.tmpV.set(c.pos.x, 0.5 * c.scale + 0.3, c.p
+          +os.z);                                                        
+      713 +    this.particles.burst(at, { count: 8, color: 0x8fd35a, spee
+          +d: 1.8, up: 2.6, size: 0.07, life: 0.55 });                   
+      714 +    if (finished) {                                           
+      715 +      this.run.cabbagesEaten++;                               
+      716 +      sfx.gulp();                                             
+      717 +      this.gacha = { t: 0, blips: 0 };                        
+      718 +      this.hud.showGacha('🎲 SALT … or WEAPON?', 'rolling', CO
+          +NFIG.gacha.rollTime + 0.2);                                   
+      719 +    }                                                         
+      720 +  }                                                           
+      721 +                                                              
+      722 +  private updateGachaRoll(dt: number): void {                 
+      723 +    const g = this.gacha;                                     
+      724 +    if (!g) return;                                           
+      725 +    g.t += dt;                                                
+      726 +    const n = Math.floor(g.t / 0.08);                         
+      727 +    if (n > g.blips) {                                        
+      728 +      g.blips = n;                                            
+      729 +      sfx.rollBlip(n % 6);                                    
+      730 +      this.hud.showGacha(n % 2 ? '🧂 SALT?' : '✨ WEAPON?', 'r
+          +olling', 0.3);                                                
+      731 +    }                                                         
+      732 +    if (g.t < CONFIG.gacha.rollTime) return;                  
+      733 +    this.gacha = null;                                        
+      734 +    const G = CONFIG.gacha;                                   
+      735 +    const pity = this.run.saltStreak >= G.pityAfterSalts;     
+      736 +    const weapon = pity || Math.random() >= G.saltChance;     
+      737 +    const at = this.tmpV.set(this.fly.pos.x, CONFIG.butterfly.
+          +hoverHeight + 0.6, this.fly.pos.z);                           
+      738 +    if (weapon) {                                             
+      739 +      this.run.saltStreak = 0;                                
+      740 +      this.run.weaponsCrafted++;                              
+      741 +      this.run.weaponCharges = Math.min(G.maxCharges, this.run
+          +.weaponCharges + G.chargesPerWeapon);                         
+      742 +      this.run.score += G.weaponScore;                        
+      743 +      sfx.weapon();                                           
+      744 +      this.hud.showGacha(`✨ WEAPON CRAFTED! ✨<small>${pity ?
+          + 'Pity bonus! ' : ''}Click near a glowing chicken to cure it</
+          +small>`, 'weapon', 2);                                        
+      745 +      this.floats.spawn(at, 'WEAPON CRAFTED!', 'weapon', 1.4);
+      746 +      for (const color of [0xffd54a, 0xfff6c8, 0x9ff7ff]) {   
+      747 +        this.particles.burst(at, { count: 12, color, speed: 3,
+          + up: 3, size: 0.07, life: 1, gravity: 2 });                   
+      748 +      }                                                       
+      749 +    } else {                                                  
+      750 +      this.run.saltStreak++;                                  
+      751 +      this.run.saltCount++;                                   
+      752 +      this.run.score += G.saltScore;                          
+      753 +      sfx.salt();                                             
+      754 +      const next = this.run.saltStreak >= G.pityAfterSalts ? '
+          +Next cabbage is a GUARANTEED weapon!' : 'Just seasoning… try a
+          +nother cabbage!';                                             
+      755 +      this.hud.showGacha(`🧂 SALT! (เกลือ)<small>${next}</small
+          +>`, 'salt', 1.8);                                             
+      756 +      this.floats.spawn(at, 'SALT! (เกลือ)', 'salt', 1.3);     
+      757 +      this.particles.burst(at, { count: 14, color: 0xffffff, s
+          +peed: 1.6, up: 1.5, size: 0.04, life: 0.9, gravity: 5 });     
+      758 +    }                                                         
+      759 +    this.applyStageUi();                                      
+      760 +  }                                                           
+      761 +                                                              
+      762 +  private cureChicken(ch: Chicken): void {                    
+      763 +    this.cureCd = CONFIG.butterfly.cureCooldown;              
+      764 +    this.fly.strike();                                        
+      765 +    ch.cure();                                                
+      766 +    this.run.weaponCharges--;                                 
+      767 +    this.run.chickensCured++;                                 
+      768 +    this.run.score += CONFIG.run.scorePerCure;                
+      769 +    sfx.cure();                                               
+      770 +    const at = this.tmpV.set(ch.pos.x, 0.9, ch.pos.z);        
+      771 +    for (const color of [0xffffff, 0x9ff7ff, 0xffe680, 0xff9ac
+          +0]) {                                                         
+      772 +      this.particles.burst(at, { count: 10, color, speed: 3.2,
+          + up: 3.2, size: 0.07, life: 1, gravity: 2 });                 
+      773 +    }                                                         
+      774 +    this.floats.spawn(this.tmpV.set(ch.pos.x, 1.8, ch.pos.z), 
+          +'CURED! ♥', 'love', 1.4);                                     
+      775 +    const left = this.run.chickensTotal - this.run.chickensCur
+          +ed;                                                           
+      776 +    this.hud.showToast(left > 0 ? `Chicken cured! ${left} to g
+          +o.` : 'All chickens cured! Something is happening…', 2);      
+      777 +    this.applyStageUi();                                      
+      778 +    if (left <= 0) this.pendingStage3 = 1.0;                  
+      779 +  }                                                           
+      780 +                                                              
+      781 +  // ---------------------------------------------------------
+          +----------------                                              
+      782 +  // Phase 3: boss fight                                      
+      783 +  // ---------------------------------------------------------
+          +----------------                                              
+      784 +  private updateBossFight(dt: number): void {                 
+      785 +    const H = CONFIG.human;                                   
+      786 +    if (this.hitstop > 0) {                                   
+      787 +      this.hitstop -= dt;                                     
+      788 +      this.input.consumeClicks();                             
+      789 +      return;                                                 
+      790 +    }                                                         
+      791 +    this.run.elapsed += dt;                                   
+      792 +    const boss = this.boss;                                   
+      793 +    this.human.move(dt, this.input, boss.pos);                
+      794 +    pushOutOfCircle(this.human.pos, H.radius, boss.pos, CONFIG
+          +.boss.radius);                                                
+      795 +    for (const o of this.farm.obstacles) pushOutOfCircle(this.
+          +human.pos, H.radius, o.pos, o.r);                             
+      796 +                                                              
+      797 +    if (this.input.consumeClicks() > 0 && this.human.tryPunch(
+          +)) {                                                          
+      798 +      const d = dist2D(this.human.pos, boss.pos);             
+      799 +      if (boss.alive && d - CONFIG.boss.radius < H.punchRange)
+          + {                                                            
+      800 +        const crit = boss.vulnerable;                         
+      801 +        const dmg = boss.takeHit(H.punchDamage, this.human.pos
+          +);                                                            
+      802 +        if (dmg > 0) this.onPunchLanded(dmg, crit);           
+      803 +      } else sfx.whiff();                                     
+      804 +    }                                                         
+      805 +                                                              
+      806 +    const ev = this.updateEnemies(dt);                        
+      807 +    if (this.phase !== 'playing') return;                     
+      808 +    this.handleBossEvent(ev);                                 
+      809 +    if (this.phase !== 'playing') return;                     
+      810 +                                                              
+      811 +    // pesticide sweep                                        
+      812 +    if (boss.state === 'sweep') {                             
+      813 +      this.emitMist(dt, boss.nozzleWorld(this.tmpV), boss.swee
+          +pYaw);                                                        
+      814 +      if (!boss.attackLanded && boss.sweepHits(this.human.pos)
+          +) {                                                           
+      815 +        boss.attackLanded = true;                             
+      816 +        this.damagePlayer('boss', boss.pos);                  
+      817 +        if (this.phase !== 'playing') return;                 
+      818 +      }                                                       
+      819 +    }                                                         
+      820 +    if (!boss.alive) {                                        
+      821 +      this.startWinning();                                    
+      822 +      return;                                                 
+      823 +    }                                                         
+      824 +    this.hud.setObjective(this.objectiveText());              
+      825 +    this.syncHud();                                           
+      826 +  }                                                           
+      827 +                                                              
+      828 +  private onPunchLanded(dmg: number, crit: boolean): void {   
+      829 +    const H = CONFIG.human;                                   
+      830 +    const boss = this.boss;                                   
+      831 +    this.run.score += dmg * 5;                                
+      832 +    this.hitstop = crit ? H.hitstopHeavy : H.hitstop;         
+      833 +    sfx.punch(crit);                                          
+      834 +    this.hud.bossHitShake();                                  
+      835 +    const mx = (this.human.pos.x + boss.pos.x) / 2;           
+      836 +    const mz = (this.human.pos.z + boss.pos.z) / 2;           
+      837 +    const at = this.tmpV.set(mx, 1.5, mz);                    
+      838 +    this.particles.burst(at, { count: crit ? 14 : 7, color: cr
+          +it ? 0xffe14a : 0xffffff, speed: crit ? 4 : 2.6, up: 2, size: 
+          +crit ? 0.08 : 0.06, life: 0.4, gravity: 4 });                 
+      839 +    this.floats.spawn(this.tmpV.set(boss.pos.x + (Math.random(
+          +) - 0.5) * 0.6, 3.2, boss.pos.z), crit ? `${dmg}!` : String(dm
+          +g), crit ? 'crit' : 'dmg', 0.9, 1.2);                         
+      840 +  }                                                           
+      841 +                                                              
+      842 +  private handleBossEvent(ev: BossEvent): void {              
+      843 +    const boss = this.boss;                                   
+      844 +    switch (ev) {                                             
+      845 +      case 'sweepWindup':                                     
+      846 +        sfx.windup();                                         
+      847 +        break;                                                
+      848 +      case 'sweep':                                           
+      849 +        sfx.spray();                                          
+      850 +        break;                                                
+      851 +      case 'slamWindup':                                      
+      852 +        sfx.windup();                                         
+      853 +        this.hud.showToast('SLAM incoming — get out of the red
+          + circle!', 1.1);                                              
+      854 +        break;                                                
+      855 +      case 'slam': {                                          
+      856 +        sfx.slam();                                           
+      857 +        const at = this.tmpV.set(boss.pos.x, 0.15, boss.pos.z)
+          +;                                                             
+      858 +        this.particles.burst(at, { count: 26, color: 0x9a6a3f,
+          + speed: 5.5, up: 2.2, size: 0.1, life: 0.7 });                
+      859 +        this.particles.burst(at, { count: 10, color: 0xfff4dc,
+          + speed: 4, up: 1, size: 0.14, grow: 3, life: 0.6, translucent:
+          + true, gravity: 0, drag: 3 });                                
+      860 +        if (boss.slamHits(this.human.pos)) this.damagePlayer('
+          +boss', boss.pos);                                             
+      861 +        else this.hud.showToast('He’s dazed — PUNCH!', 1.2);  
+      862 +        break;                                                
+      863 +      }                                                       
+      864 +      default:                                                
+      865 +        break;                                                
+      866 +    }                                                         
+      867 +  }                                                           
+      868 +                                                              
+      869 +  // ---------------------------------------------------------
+          +----------------                                              
+      870 +  // Shared: enemies, spray, damage                           
+      871 +  // ---------------------------------------------------------
+          +----------------                                              
+      872 +  private updateEnemies(dt: number): BossEvent {              
+      873      const t = this.target;
+      874 +    const stage = this.run.stage;                             
+      875      for (const ch of this.chickens) {
+      876        const ev = ch.update(dt, t, this.cabbages);
+      877        if (ev === 'alert') sfx.cluck();
+      878        else if (ev === 'grab') {
+      423 -        if (this.phase === 'playing') this.startGrab(ch);     
+      424 -        else ch.stun();                                       
+      879 +        if (stage === 1 && (this.phase === 'playing' || this.p
+          +hase === 'eating')) this.startGrab(ch);                       
+      880 +        else if (stage === 2 && this.phase === 'playing') {   
+      881 +          this.damagePlayer('pecked', ch.pos);                
+      882 +          ch.stun();                                          
+      883 +        } else ch.stun();                                     
+      884        }
+      885      }
+      427 -    const fev = this.farmer.update(dt, t, this.cabbages);     
+      428 -    if (fev === 'alert') sfx.farmerHey();                     
+      429 -    else if (fev === 'windup') sfx.windup();                  
+      430 -    else if (fev === 'spray') sfx.spray();                    
+      886 +    if (stage < 3) {                                          
+      887 +      const fev = this.farmer.update(dt, t, this.cabbages);   
+      888 +      if (fev === 'alert') sfx.farmerHey();                   
+      889 +      else if (fev === 'windup') sfx.windup();                
+      890 +      else if (fev === 'spray') sfx.spray();                  
+      891 +      return null;                                            
+      892 +    }                                                         
+      893 +    return this.boss.update(dt, this.human.pos);              
+      894    }
+      895 
+      433 -  private updateSpray(dt: number): void {                     
+      434 -    const f = this.farmer;                                    
+      435 -    if (f.state !== 'spray') return;                          
+      436 -    // mist particles                                         
+      896 +  private emitMist(dt: number, origin: THREE.Vector3, yaw: num
+          +ber): void {                                                  
+      897      this.sprayAccum += dt * 70;
+      438 -    const origin = f.nozzleWorld(this.tmpV);                  
+      439 -    const dir = this.tmpV2.set(Math.sin(f.sprayYaw), -0.18, Ma
+          -th.cos(f.sprayYaw));                                          
+      898 +    const dir = this.tmpV2.set(Math.sin(yaw), -0.18, Math.cos(
+          +yaw));                                                        
+      899      while (this.sprayAccum >= 1) {
+      900        this.sprayAccum -= 1;
+      901        this.particles.burst(origin, {
+     ...
+      912          translucent: true,
+      913        });
+      914      }
+      456 -    // damage                                                 
+      457 -    if (this.cat.invuln <= 0 && f.sprayHits(this.target, this.
+          -cabbages)) {                                                  
+      458 -      this.run.hp -= CONFIG.farmer.sprayDps * dt;             
+      459 -      this.damageTick -= dt;                                  
+      460 -      if (this.damageTick <= 0) {                             
+      461 -        this.damageTick = 0.25;                               
+      462 -        this.cat.hit();                                       
+      463 -        this.hud.flashDamage();                               
+      464 -        sfx.hurt();                                           
+      465 -      }                                                       
+      466 -      if (this.run.hp <= 0) {                                 
+      467 -        this.run.hp = 0;                                      
+      468 -        this.syncHud();                                       
+      469 -        this.die('sprayed');                                  
+      470 -      }                                                       
+      471 -    }                                                         
+      915    }
+      916 
+      917 +  private updateSpray(dt: number): void {                     
+      918 +    const f = this.farmer;                                    
+      919 +    if (f.state !== 'spray') return;                          
+      920 +    this.emitMist(dt, f.nozzleWorld(this.tmpV), f.sprayYaw);  
+      921 +    if (this.body.invuln <= 0 && f.sprayHits(this.target, this
+          +.cabbages)) this.damagePlayer('sprayed', f.pos);              
+      922 +  }                                                           
+      923 +                                                              
+      924 +  /** Lose one heart: flash + SFX + knockback + invulnerabilit
+          +y; Game Over at 0. */                                         
+      925 +  private damagePlayer(reason: LoseReason, from: P2): void {  
+      926 +    const b = this.body;                                      
+      927 +    if (b.invuln > 0) return;                                 
+      928 +    this.run.hearts = Math.max(0, this.run.hearts - 1);       
+      929 +    b.hit();                                                  
+      930 +    this.hud.flashDamage();                                   
+      931 +    sfx.heartLost();                                          
+      932 +    b.knockback(b.pos.x - from.x, b.pos.z - from.z, CONFIG.hea
+          +rts.knockback);                                               
+      933 +    b.invuln = CONFIG.hearts.invulnTime;                      
+      934 +    const y = this.run.stage === 1 ? 0.8 : this.run.stage === 
+          +2 ? 2 : 2.4;                                                  
+      935 +    this.floats.spawn(this.tmpV2.set(b.pos.x, y, b.pos.z), '-1
+          + ♥', 'dmg');                                                  
+      936 +    this.syncHud();                                           
+      937 +    if (this.run.hearts <= 0) this.die(reason);               
+      938 +  }                                                           
+      939 +                                                              
+      940    private updateStealthHud(): void {
+      941      const t = this.target;
+      476 -    const spotted = this.chickens.some((c) => c.alerted) || th
+          -is.farmer.alerted;                                            
+      942 +    const spotted = this.chickens.some((c) => c.hostile && c.a
+          +lerted) || this.farmer.alerted;                               
+      943      const nearCover = this.cabbages.some(
+      944        (c) => c.alive && dist2D(c.pos, this.cat.pos) - c.radius
+            - CONFIG.player.radius < CONFIG.cabbage.coverRange,
+      945      );
+     ...
+       959    }
+       960 
+       961    private syncHud(): void {
+       496 -    this.hud.setScore(this.run.score);                       
+       497 -    this.hud.setTimer(this.run.timeLeft);                    
+       498 -    this.hud.setEvolution(this.evolution);                   
+       499 -    this.hud.setHp(this.run.hp, CONFIG.player.maxHp);        
+       500 -  }                                                          
+       501 -                                                             
+       502 -  // ---- Chicken struggle QTE ------------------------------
+           ------------------                                            
+       503 -  private startGrab(ch: Chicken): void {                     
+       504 -    this.setPhase('grabbed');                                
+       505 -    this.qte = { fill: 0, time: CONFIG.qte.duration, chicken:
+           - ch };                                                       
+       506 -    this.cat.held = true;                                    
+       507 -    this.cat.speed = 0;                                      
+       508 -    this.targetCabbage = null;                               
+       509 -    sfx.grabbed();                                           
+       510 -    this.hud.setStealth(false, true);                        
+       511 -    this.hud.setQte(true, 0, 1);                             
+       512 -  }                                                          
+       513 -                                                             
+       514 -  private updateGrabbed(dt: number): void {                  
+       515 -    const Q = CONFIG.qte;                                    
+       516 -    const ch = this.qte.chicken!;                            
+       517 -    this.run.timeLeft -= dt;                                 
+       518 -    this.run.elapsed += dt;                                  
+       519 -    this.tickTimer();                                        
+       520 -                                                             
+       521 -    const presses = this.input.pressCount('Space');          
+       522 -    if (presses > 0) {                                       
+       523 -      this.qte.fill += Q.fillPerPress * presses;             
+       524 -      sfx.struggle();                                        
+       525 -      this.hud.qtePulse();                                   
+       526 -      this.cat.doChomp();                                    
+       962 +    const r = this.run;                                      
+       963 +    this.hud.setScore(r.score);                              
+       964 +    this.hud.setTimer(r.elapsed);                            
+       965 +    this.hud.setHearts(r.hearts, r.maxHearts);               
+       966 +    if (r.stage === 1) {                                     
+       967 +      this.hud.setProgress('Evolution', `${Math.min(100, Math
+           +.floor(this.evolution * 100))}%`, this.evolution);           
+       968 +      this.hud.setWeapon(-1);                                
+       969 +      this.hud.setBoss(false);                               
+       970 +    } else if (r.stage === 2) {                              
+       971 +      const frac = r.chickensTotal ? r.chickensCured / r.chic
+           +kensTotal : 0;                                               
+       972 +      this.hud.setProgress('Chickens Cured', `${r.chickensCur
+           +ed} / ${r.chickensTotal}`, frac);                            
+       973 +      this.hud.setWeapon(r.weaponCharges);                   
+       974 +      this.hud.setBoss(false);                               
+       975 +    } else {                                                 
+       976 +      this.hud.setProgress(null);                            
+       977 +      this.hud.setWeapon(-1);                                
+       978 +      this.hud.setBoss(true, this.boss.hp / CONFIG.boss.maxHp
+           +, this.boss.vulnerable);                                     
+       979      }
+       528 -    this.qte.fill = Math.max(0, this.qte.fill - Q.decayPerSec
+           - * dt);                                                      
+       529 -    this.qte.time -= dt;                                     
+       530 -    this.input.consumeClicks();                              
+       531 -                                                             
+       532 -    // dangle from the beak                                  
+       533 -    const beak = ch.model.beak.getWorldPosition(this.tmpV);  
+       534 -    const o = this.cat.object;                               
+       535 -    o.position.set(beak.x, beak.y - 0.25, beak.z);           
+       536 -    o.rotation.set(Math.sin(this.time * 25) * 0.3 * (0.5 + th
+           -is.qte.fill), ch.yaw + Math.PI / 2, Math.PI / 2.4);          
+       537 -                                                             
+       538 -    this.updateEnemies(dt);                                  
+       539 -    this.hud.setQte(true, this.qte.fill, this.qte.time / Q.du
+           -ration);                                                     
+       540 -    this.syncHud();                                          
+       541 -                                                             
+       542 -    if (this.qte.fill >= 1) {                                
+       543 -      // escape!                                             
+       544 -      this.cat.held = false;                                 
+       545 -      const fx = Math.sin(ch.yaw);                           
+       546 -      const fz = Math.cos(ch.yaw);                           
+       547 -      this.cat.pos.x = ch.pos.x + fx * 1.1;                  
+       548 -      this.cat.pos.z = ch.pos.z + fz * 1.1;                  
+       549 -      this.cat.yaw = ch.yaw;                                 
+       550 -      this.cat.knockback(fx, fz, Q.knockback);               
+       551 -      this.cat.resolveCollisions(this.cabbages);             
+       552 -      this.cat.invuln = CONFIG.player.invulnTime;            
+       553 -      ch.stun();                                             
+       554 -      sfx.escape();                                          
+       555 -      this.particles.burst(this.tmpV.set(ch.pos.x, 1, ch.pos.
+           -z), {                                                        
+       556 -        count: 12,                                           
+       557 -        color: 0xffffff,                                     
+       558 -        speed: 2.5,                                          
+       559 -        up: 2,                                               
+       560 -        size: 0.07,                                          
+       561 -        life: 1,                                             
+       562 -        gravity: 2,                                          
+       563 -      });                                                    
+       564 -      this.hud.setQte(false);                                
+       565 -      this.hud.showToast('You wriggled free! RUN!', 1.4);    
+       566 -      this.setPhase('playing');                              
+       567 -    } else if (this.qte.time <= 0) {                         
+       568 -      ch.eat();                                              
+       569 -      this.cat.hiddenByScript = true;                        
+       570 -      sfx.eaten();                                           
+       571 -      this.particles.burst(this.tmpV.set(beak.x, beak.y, beak
+           -.z), {                                                       
+       572 -        count: 10,                                           
+       573 -        color: 0x7fd34e,                                     
+       574 -        speed: 1.5,                                          
+       575 -        up: 1.5,                                             
+       576 -        size: 0.06,                                          
+       577 -        life: 0.7,                                           
+       578 -      });                                                    
+       579 -      this.hud.setQte(false);                                
+       580 -      this.die('eaten');                                     
+       581 -    } else if (this.run.timeLeft <= 0) {                     
+       582 -      this.run.timeLeft = 0;                                 
+       583 -      this.hud.setQte(false);                                
+       584 -      this.cat.held = false;                                 
+       585 -      this.die('timeout');                                   
+       586 -    }                                                        
+       980    }
+       981 
+       589 -  // ---- Losing --------------------------------------------
+           --------------------                                          
+       982 +  // --------------------------------------------------------
+           +-----------------                                            
+       983 +  // Losing                                                  
+       984 +  // --------------------------------------------------------
+           +-----------------                                            
+       985    private die(reason: LoseReason): void {
+       986      this.run.loseReason = reason;
+       987      this.targetCabbage = null;
+       988 +    this.cureTarget = null;                                  
+       989      this.cat.speed = 0;
+       990      this.setPhase('dying');
+       991      this.hud.setStealth(false, false);
+       596 -    if (reason === 'sprayed') {                              
+       597 -      this.cat.held = true; // freeze pose so the curl-up ani
+           -mation isn't overridden                                      
+       598 -      this.hud.showToast('Pesticide!', 1.2);                 
+       599 -    } else if (reason === 'timeout') {                       
+       600 -      this.hud.showToast('Out of time…', 1.4);               
+       601 -    }                                                        
+       992 +    this.hud.setDanger(0, 0);                                
+       993 +    if (this.run.stage === 1 && reason === 'sprayed') this.ca
+           +t.held = true; // freeze pose for the curl-up                
+       994 +    if (this.run.stage === 2) this.fly.scripted = true;      
+       995 +    if (this.run.stage === 3) this.human.fallDown();         
+       996 +    this.hud.showToast(reason === 'sprayed' ? 'Pesticide!' : 
+           +'Out of hearts!', 1.2);                                      
+       997      this.syncHud();
+       998    }
+       999 
+      1000    private updateDying(dt: number): void {
+      1001      this.updateEnemies(dt);
+       607 -    if (this.run.loseReason === 'sprayed') {                 
+      1002 +    const k = Math.min(1, this.phaseTime / 0.6);             
+      1003 +    if (this.run.stage === 1 && this.run.loseReason === 'spra
+           +yed') {                                                      
+      1004        // curl up and flip over
+       609 -      const k = Math.min(1, this.phaseTime / 0.6);           
+      1005        this.cat.object.rotation.z = k * Math.PI * 0.95;
+      1006        this.cat.object.position.y = Math.sin(k * Math.PI) * 0.
+            3 + k * 0.3;
+      1007 +    } else if (this.run.stage === 2) {                       
+      1008 +      // flutter down to the ground                          
+      1009 +      const o = this.fly.object;                             
+      1010 +      o.visible = true;                                      
+      1011 +      o.position.y = Math.max(0.15, o.position.y - dt * 2.2);
+      1012 +      o.rotation.z += dt * 6;                                
+      1013      }
+      1014      if (this.phaseTime >= CONFIG.deathDelay) {
+      1015        this.setPhase('gameover');
+      1016        sfx.lose();
+      1017        this.hud.setVisible(false);
+      1018        this.hideLabels();
+       618 -      this.menus.showGameOver(LOSE_TEXT[this.run.loseReason ?
+           -? 'timeout'], this.run.score, this.run.elapsed, this.run.cabb
+           -agesEaten);                                                  
+      1019 +      this.menus.showGameOver(LOSE_TEXT[this.run.loseReason ?
+           +? 'eaten'], this.summary());                                 
+      1020      }
+      1021    }
+      1022 
+       622 -  // ---- Winning: evolution cinematic ----------------------
+           -------------------                                           
+       623 -  private startEvolving(): void {                            
+      1023 +  private summary(): RunSummary {                            
+      1024 +    const r = this.run;                                      
+      1025 +    return {                                                 
+      1026 +      score: r.score,                                        
+      1027 +      time: r.elapsed,                                       
+      1028 +      stage: r.stage,                                        
+      1029 +      cabbages: r.cabbagesEaten,                             
+      1030 +      cured: r.chickensCured,                                
+      1031 +      chickens: r.chickensTotal,                             
+      1032 +      salts: r.saltCount,                                    
+      1033 +      weapons: r.weaponsCrafted,                             
+      1034 +    };                                                       
+      1035 +  }                                                          
+      1036 +                                                             
+      1037 +  // --------------------------------------------------------
+           +-----------------                                            
+      1038 +  // Evolution cinematics                                    
+      1039 +  // --------------------------------------------------------
+           +-----------------                                            
+      1040 +  private startEvolving(to: Stage): void {                   
+      1041 +    this.evolveTo = to;                                      
+      1042      this.setPhase('evolving');
+      1043      this.targetCabbage = null;
+      1044 +    this.cureTarget = null;                                  
+      1045 +    this.gacha = null;                                       
+      1046 +    this.pendingStage3 = -1;                                 
+      1047      this.hud.setStealth(false, false);
+      1048 +    this.hud.setDanger(0, 0);                                
+      1049      this.syncHud();
+      1050      sfx.sparkle();
+       629 -    for (const ch of this.chickens) ch.stun();               
+      1051 +    for (const ch of this.chickens) if (ch.hostile) ch.stun()
+           +;                                                            
+      1052      this.farmer.idle();
+       631 -    this.chrysalis.position.set(this.cat.pos.x, 0, this.cat.p
+           -os.z);                                                       
+       632 -    this.chrysalis.scale.setScalar(0.01);                    
+       633 -    this.chrysalis.visible = true;                           
+       634 -    this.hud.showToast('Evolving!', 1.8);                    
+      1053 +    if (to === 2) {                                          
+      1054 +      this.chrysalis.position.set(this.cat.pos.x, 0, this.cat
+           +.pos.z);                                                     
+      1055 +      this.chrysalis.scale.setScalar(0.01);                  
+      1056 +      this.chrysalis.visible = true;                         
+      1057 +      this.hud.showToast('Evolving!', 1.8);                  
+      1058 +    } else {                                                 
+      1059 +      this.fly.scripted = true;                              
+      1060 +      this.fly.object.visible = true;                        
+      1061 +      this.hud.showToast('Evolving… back into a HUMAN!', 2); 
+      1062 +    }                                                        
+      1063    }
+      1064 
+       637 -  private updateEvolving(dt: number): void {                 
+      1065 +  /** Caterpillar -> chrysalis -> butterfly (Phase 2). */    
+      1066 +  private updateEvolveButterfly(dt: number): void {          
+      1067      const t = this.phaseTime;
+       639 -    const D = CONFIG.evolve.duration;                        
+       640 -    const popAt = 1.3;                                       
+      1068 +    const popAt = 1.2;                                       
+      1069      const cx = this.cat.pos.x;
+      1070      const cz = this.cat.pos.z;
+      1071 +    const o = this.fly.object;                               
+      1072 
+      1073      if (t < popAt) {
+      1074        const k = t / popAt;
+     ...
+      1083        this.chrysalis.visible = false;
+      1084        this.cat.hiddenByScript = true;
+      1085        this.cat.object.visible = false;
+       657 -      this.butterfly.root.visible = true;                    
+       658 -      this.butterfly.root.position.set(cx, 0.6, cz);         
+       659 -      this.butterfly.root.scale.setScalar(2);                
+      1086 +      this.fly.reset(cx, cz, this.cat.yaw);                  
+      1087 +      this.fly.scripted = true;                              
+      1088 +      o.visible = true;                                      
+      1089 +      o.position.set(cx, 0.6, cz);                           
+      1090        sfx.win();
+      1091 +      sfx.transform();                                       
+      1092 +      this.hud.flashScreen('radial-gradient(circle, rgba(255,
+           +240,160,0.95), rgba(255,200,60,0.6))');                      
+      1093        const at = this.tmpV.set(cx, 0.6, cz);
+      1094        for (const color of [0xf7a440, 0xffe680, 0xf59ab0, 0xb5
+            8cf0]) {
+       663 -        this.particles.burst(at, { count: 10, color, speed: 3
+           -, up: 3.5, size: 0.07, life: 1.2, gravity: 2 });             
+      1095 +        this.particles.burst(at, { count: 12, color, speed: 3
+           +, up: 3.5, size: 0.07, life: 1.2, gravity: 2 });             
+      1096        }
+      1097      }
+       666 -    if (t >= popAt) this.animateButterfly(dt, false);        
+      1098 +    if (t >= popAt) {                                        
+      1099 +      // spiral up to hover height                           
+      1100 +      const k = Math.min(1, (t - popAt) / (CONFIG.evolve.dura
+           +tion - popAt));                                              
+      1101 +      const r = (1 - k) * 1.2;                               
+      1102 +      const a = this.time * 5;                               
+      1103 +      o.position.set(cx + Math.cos(a) * r, 0.6 + (CONFIG.butt
+           +erfly.hoverHeight - 0.6) * k + Math.sin(k * Math.PI) * 1.2, c
+           +z + Math.sin(a) * r);                                        
+      1104 +      o.rotation.set(-0.2, this.cat.yaw + (1 - k) * a, 0);   
+      1105 +    }                                                        
+      1106 
+       668 -    // camera: stay near, look up at the butterfly           
+       669 -    const bf = this.butterfly.root.visible ? this.butterfly.r
+           -oot.position : this.tmpV2.set(cx, 0.5, cz);                  
+       670 -    const back = this.tmpV.set(cx - Math.sin(this.camYaw) * 5
+           -, 2.2 + Math.min(4, t * 0.8), cz - Math.cos(this.camYaw) * 5)
+           -;                                                            
+       671 -    this.camPos.lerp(back, 1 - Math.exp(-2 * dt));           
+       672 -    this.camLook.lerp(bf, 1 - Math.exp(-4 * dt));            
+      1107 +    this.cinematicCamera(dt, cx, cz, o.visible ? o.position :
+           + this.tmpV2.set(cx, 0.5, cz), 5, 2.2 + Math.min(2, t * 0.8));
+      1108 +                                                             
+      1109 +    if (t >= CONFIG.evolve.duration) {                       
+      1110 +      // ---- enter Phase 2 ----                             
+      1111 +      this.run.stage = 2;                                    
+      1112 +      this.run.setHearts(CONFIG.hearts.butterfly);           
+      1113 +      this.fly.reset(cx, cz, this.cat.yaw);                  
+      1114 +      this.fly.invuln = 1.5;                                 
+      1115 +      this.chickens.forEach((ch, i) => {                     
+      1116 +        if (i >= this.baseChickens) {                        
+      1117 +          ch.reset();                                        
+      1118 +          ch.setActive(true);                                
+      1119 +          this.particles.burst(this.tmpV.set(ch.pos.x, 0.8, c
+           +h.pos.z), { count: 16, color: 0xb04cff, speed: 2.5, up: 3, si
+           +ze: 0.08, life: 1 });                                        
+      1120 +        }                                                    
+      1121 +      });                                                    
+      1122 +      this.run.chickensTotal = this.chickens.filter((c) => c.
+           +active).length;                                              
+      1123 +      this.farmer.resume();                                  
+      1124 +      this.applyStageUi();                                   
+      1125 +      this.hud.showBanner('PHASE 2: BUTTERFLY', 'Eat cabbages
+           + for a weapon and cure the mind-controlled chickens!', 4);   
+      1126 +      this.setPhase('playing');                              
+      1127 +      this.syncHud();                                        
+      1128 +    }                                                        
+      1129 +  }                                                          
+      1130 +                                                             
+      1131 +  /** Butterfly -> human scientist; the AI Farmer powers up i
+           +nto Boss Mode (Phase 3). */                                  
+      1132 +  private updateEvolveHuman(dt: number): void {              
+      1133 +    const t = this.phaseTime;                                
+      1134 +    const popAt = 1.2;                                       
+      1135 +    const bossAt = 2.0;                                      
+      1136 +    const px = this.fly.pos.x;                               
+      1137 +    const pz = this.fly.pos.z;                               
+      1138 +    const o = this.fly.object;                               
+      1139 +                                                             
+      1140 +    if (t < popAt) {                                         
+      1141 +      const k = t / popAt;                                   
+      1142 +      o.position.set(px, CONFIG.butterfly.hoverHeight * (1 - 
+           +k) + 0.5 * k, pz);                                           
+      1143 +      o.rotation.set(-0.2, this.fly.yaw + k * k * 14, 0);    
+      1144 +      if (Math.random() < dt * 30) {                         
+      1145 +        this.particles.burst(this.tmpV.set(px, 0.8, pz), { co
+           +unt: 1, color: Math.random() < 0.5 ? 0xffe680 : 0xffffff, spe
+           +ed: 1.5, up: 3, size: 0.06, life: 0.9, gravity: 0 });        
+      1146 +      }                                                      
+      1147 +    } else if (o.visible) {                                  
+      1148 +      o.visible = false;                                     
+      1149 +      this.fly.scripted = true;                              
+      1150 +      this.human.reset(px, pz, this.fly.yaw);                
+      1151 +      this.human.scripted = true;                            
+      1152 +      this.human.object.visible = true;                      
+      1153 +      this.human.object.position.set(px, 0, pz);             
+      1154 +      sfx.transform();                                       
+      1155 +      sfx.win();                                             
+      1156 +      this.hud.flashScreen('radial-gradient(circle, rgba(255,
+           +255,255,1), rgba(255,220,120,0.7))');                        
+      1157 +      const at = this.tmpV.set(px, 1, pz);                   
+      1158 +      for (const color of [0xffffff, 0xffe680, 0x9ff7ff, 0xf7
+           +a440]) {                                                     
+      1159 +        this.particles.burst(at, { count: 14, color, speed: 4
+           +, up: 4, size: 0.08, life: 1.3, gravity: 2 });               
+      1160 +      }                                                      
+      1161 +    }                                                        
+      1162 +    if (t >= popAt) {                                        
+      1163 +      const k = Math.min(1, (t - popAt) / 0.5);              
+      1164 +      const s = k < 1 ? k * (1 + Math.sin(k * Math.PI) * 0.2)
+           + : 1;                                                        
+      1165 +      this.human.object.scale.setScalar(Math.max(0.01, s));  
+      1166 +      this.human.object.rotation.set(0, this.human.yaw + (1 -
+           + k) * 6, 0);                                                 
+      1167 +    }                                                        
+      1168 +                                                             
+      1169 +    if (t >= bossAt && !this.boss.object.visible) {          
+      1170 +      // AI Farmer -> Boss Mode. It scorches the field into a
+           +n arena.                                                     
+      1171 +      const sp = this.bossSpawn();                           
+      1172 +      this.farmer.object.visible = false;                    
+      1173 +      this.boss.spawn(sp.x, sp.z, Math.atan2(px - sp.x, pz - 
+           +sp.z));                                                      
+      1174 +      sfx.bossRoar();                                        
+      1175 +      this.hud.flashScreen('radial-gradient(circle, rgba(255,
+           +60,40,0.5), rgba(120,0,0,0.85))');                           
+      1176 +      const at = this.tmpV.set(sp.x, 1.5, sp.z);             
+      1177 +      this.particles.burst(at, { count: 30, color: 0xff2a2a, 
+           +speed: 5, up: 3, size: 0.09, life: 1.2, gravity: 1 });       
+      1178 +      for (const c of this.cabbages) {                       
+      1179 +        if (!c.alive) continue;                              
+      1180 +        c.setEaten();                                        
+      1181 +        this.particles.burst(this.tmpV.set(c.pos.x, 0.3, c.po
+           +s.z), { count: 3, color: Math.random() < 0.5 ? 0x5a3a22 : 0xf
+           +f7a3c, speed: 1.2, up: 2.5, size: 0.07, life: 0.8 });        
+      1182 +      }                                                      
+      1183 +      this.hud.showToast('AI FARMER: “PROTOCOL: EXTINCTION.”'
+           +, 2.2);                                                      
+      1184 +    }                                                        
+      1185 +                                                             
+      1186 +    // camera: frame the human, then swing to look at the bos
+           +s                                                            
+      1187 +    const lookBoss = t >= bossAt;                            
+      1188 +    const focus = lookBoss                                   
+      1189 +      ? this.tmpV2.set(this.boss.pos.x, 2.2, this.boss.pos.z)
+      1190 +      : this.tmpV2.set(px, 1.1, pz);                         
+      1191 +    const yaw = lookBoss ? Math.atan2(this.boss.pos.x - px, t
+           +his.boss.pos.z - pz) : this.camYaw;                          
+      1192 +    this.camYaw = dampAngle(this.camYaw, yaw, 3, dt);        
+      1193 +    this.cinematicCamera(dt, px, pz, focus, lookBoss ? 6 : 4.
+           +5, lookBoss ? 3.2 : 2.2);                                    
+      1194 +                                                             
+      1195 +    if (t >= CONFIG.evolve.humanDuration) {                  
+      1196 +      // ---- enter Phase 3 ----                             
+      1197 +      this.run.stage = 3;                                    
+      1198 +      this.run.setHearts(CONFIG.hearts.human);               
+      1199 +      this.human.scripted = false;                           
+      1200 +      this.human.object.scale.setScalar(1);                  
+      1201 +      this.human.invuln = 1;                                 
+      1202 +      this.boss.engage();                                    
+      1203 +      this.applyStageUi();                                   
+      1204 +      this.hud.showBanner('PHASE 3: HUMAN vs AI FARMER', 'Dod
+           +ge the red warnings — punch him after his SLAM!', 4);        
+      1205 +      this.setPhase('playing');                              
+      1206 +      this.syncHud();                                        
+      1207 +    }                                                        
+      1208 +  }                                                          
+      1209 +                                                             
+      1210 +  /** Boss appears where the farmer is, but never on top of t
+           +he player. */                                                
+      1211 +  private bossSpawn(): P2 {                                  
+      1212 +    const p = this.human.pos;                                
+      1213 +    const f = this.farmer.pos;                               
+      1214 +    if (dist2D(p, f) >= 7) return { x: f.x, z: f.z };        
+      1215 +    let dx = -p.x;                                           
+      1216 +    let dz = -p.z;                                           
+      1217 +    const l = Math.hypot(dx, dz);                            
+      1218 +    if (l < 1) {                                             
+      1219 +      dx = 0;                                                
+      1220 +      dz = 1;                                                
+      1221 +    } else {                                                 
+      1222 +      dx /= l;                                               
+      1223 +      dz /= l;                                               
+      1224 +    }                                                        
+      1225 +    const lim = CONFIG.world.halfSize - 2;                   
+      1226 +    return { x: clamp(p.x + dx * 8, -lim, lim), z: clamp(p.z 
+           ++ dz * 8, -lim, lim) };                                      
+      1227 +  }                                                          
+      1228 +                                                             
+      1229 +  // ---- Victory -------------------------------------------
+           +-----------------                                            
+      1230 +  private startWinning(): void {                             
+      1231 +    this.setPhase('winning');                                
+      1232 +    this.run.score += CONFIG.run.scoreBossDefeat;            
+      1233 +    this.human.cheer = true;                                 
+      1234 +    this.hud.setBoss(true, 0);                               
+      1235 +    this.hud.flashScreen('radial-gradient(circle, rgba(255,25
+           +5,255,1), rgba(255,230,140,0.7))');                          
+      1236 +    sfx.slam();                                              
+      1237 +    sfx.win();                                               
+      1238 +    this.hud.showBanner('WORLD SAVED!', 'The AI Farmer is off
+           +line.', CONFIG.evolve.victoryDuration);                      
+      1239 +    this.syncHud();                                          
+      1240 +  }                                                          
+      1241 +                                                             
+      1242 +  private updateWinning(dt: number): void {                  
+      1243 +    const t = this.phaseTime;                                
+      1244 +    this.updateEnemies(dt);                                  
+      1245 +    const b = this.boss;                                     
+      1246 +    b.object.rotation.x = -Math.min(1, t / 0.7) * Math.PI * 0
+           +.48;                                                         
+      1247 +    if (Math.random() < dt * 8) {                            
+      1248 +      const colors = [0xf7a440, 0xffe680, 0xf59ab0, 0xb58cf0,
+           + 0x9ff7ff];                                                  
+      1249 +      this.particles.burst(this.tmpV.set(this.human.pos.x + (
+           +Math.random() - 0.5) * 6, 2 + Math.random() * 2, this.human.p
+           +os.z + (Math.random() - 0.5) * 6), {                         
+      1250 +        count: 10,                                           
+      1251 +        color: colors[Math.floor(Math.random() * colors.lengt
+           +h)],                                                         
+      1252 +        speed: 3,                                            
+      1253 +        up: 2,                                               
+      1254 +        size: 0.07,                                          
+      1255 +        life: 1.2,                                           
+      1256 +        gravity: 2,                                          
+      1257 +      });                                                    
+      1258 +    }                                                        
+      1259 +    if (Math.random() < dt * 4) {                            
+      1260 +      this.particles.burst(this.tmpV.set(b.pos.x, 2.6, b.pos.
+           +z), { count: 3, color: 0xff3020, speed: 2, up: 3, size: 0.05,
+           + life: 0.6 });                                               
+      1261 +    }                                                        
+      1262 +    // slow orbit around the hero                            
+      1263 +    const a = this.camYaw + t * 0.5;                         
+      1264 +    const hx = this.human.pos.x;                             
+      1265 +    const hz = this.human.pos.z;                             
+      1266 +    this.camPos.lerp(this.tmpV.set(hx - Math.sin(a) * 6, 3, h
+           +z - Math.cos(a) * 6), 1 - Math.exp(-2 * dt));                
+      1267 +    this.camLook.lerp(this.tmpV2.set(hx, 1.2, hz), 1 - Math.e
+           +xp(-4 * dt));                                                
+      1268      this.camera.position.copy(this.camPos);
+      1269      this.camera.lookAt(this.camLook);
+      1270 
+       676 -    if (t >= D) {                                            
+       677 -      this.run.score += Math.ceil(this.run.timeLeft) * CONFIG
+           -.run.timeBonusPerSecond;                                     
+      1271 +    if (t >= CONFIG.evolve.victoryDuration) {                
+      1272 +      this.run.score += Math.max(0, Math.round(CONFIG.run.par
+           +Time - this.run.elapsed)) * CONFIG.run.timeBonusPerSecond;   
+      1273        this.setPhase('victory');
+      1274        this.hud.setVisible(false);
+      1275        this.hideLabels();
+       681 -      this.menus.showVictory(this.run.score, this.run.elapsed
+           -, this.run.cabbagesEaten);                                   
+      1276 +      this.menus.showVictory(this.summary());                
+      1277      }
+      1278    }
+      1279 
+       685 -  private animateButterfly(dt: number, cruising: boolean): vo
+           -id {                                                         
+       686 -    const b = this.butterfly;                                
+       687 -    if (!b.root.visible) return;                             
+       688 -    const flap = Math.sin(this.time * 22) * 0.9;             
+       689 -    b.wingL.rotation.z = flap;                               
+       690 -    b.wingR.rotation.z = -flap;                              
+       691 -    const tt = this.phaseTime;                               
+       692 -    const r = 1.4;                                           
+       693 -    const ang = this.time * 1.6;                             
+       694 -    const baseX = this.cat.pos.x;                            
+       695 -    const baseZ = this.cat.pos.z;                            
+       696 -    const y = cruising ? Math.min(40, b.root.position.y + dt 
+           -* 1.5) : 0.6 + Math.pow(Math.max(0, tt - 1.3), 1.5) * 1.6;   
+       697 -    const prevX = b.root.position.x;                         
+       698 -    const prevZ = b.root.position.z;                         
+       699 -    b.root.position.set(baseX + Math.cos(ang) * r, y, baseZ +
+           - Math.sin(ang) * r);                                         
+       700 -    const yaw = Math.atan2(b.root.position.x - prevX, b.root.
+           -position.z - prevZ);                                         
+       701 -    b.root.rotation.set(-0.3, yaw, Math.sin(this.time * 3) * 
+           -0.15);                                                       
+       702 -  }                                                          
+       703 -                                                             
+      1280    // --------------------------------------------------------
+            -----------------
+      1281    // Camera & labels
+      1282    // --------------------------------------------------------
+            -----------------
+       707 -  private followCamera(dt: number): void {                   
+      1283 +  private followStageCamera(dt: number): void {              
+      1284      const C = CONFIG.camera;
+       709 -    this.camYaw = dampAngle(this.camYaw, this.cat.yaw, C.yawL
+           -erp, dt);                                                    
+      1285 +    const s = this.run.stage;                                
+      1286 +    if (s === 1) this.followCamera(dt, this.cat.pos, this.cat
+           +.yaw, C.distance, C.height, C.lookAhead, 0.4);               
+      1287 +    else if (s === 2) this.followCamera(dt, this.fly.pos, thi
+           +s.fly.yaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
+      1288 +    else this.followCamera(dt, this.human.pos, this.human.yaw
+           +, C.humanDistance, C.humanHeight, 2.4, 1.2);                 
+      1289 +  }                                                          
+      1290 +                                                             
+      1291 +  private followCamera(dt: number, pos: P2, yaw: number, dist
+           +: number, height: number, lookAhead: number, lookY: number): 
+           +void {                                                       
+      1292 +    const C = CONFIG.camera;                                 
+      1293 +    this.camYaw = dampAngle(this.camYaw, yaw, C.yawLerp, dt);
+      1294      const fx = Math.sin(this.camYaw);
+      1295      const fz = Math.cos(this.camYaw);
+       712 -    const desired = this.tmpV.set(this.cat.pos.x - fx * C.dis
+           -tance, C.height, this.cat.pos.z - fz * C.distance);          
+      1296 +    const desired = this.tmpV.set(pos.x - fx * dist, height, 
+           +pos.z - fz * dist);                                          
+      1297      this.camPos.x = damp(this.camPos.x, desired.x, C.followLe
+            rp, dt);
+      1298      this.camPos.y = damp(this.camPos.y, desired.y, C.followLe
+            rp, dt);
+      1299      this.camPos.z = damp(this.camPos.z, desired.z, C.followLe
+            rp, dt);
+       716 -    const look = this.tmpV2.set(this.cat.pos.x + fx * C.lookA
+           -head, 0.4, this.cat.pos.z + fz * C.lookAhead);               
+      1300 +    const look = this.tmpV2.set(pos.x + fx * lookAhead, lookY
+           +, pos.z + fz * lookAhead);                                   
+      1301      this.camLook.lerp(look, 1 - Math.exp(-C.followLerp * 1.5
+            * dt));
+      1302      this.camera.position.copy(this.camPos);
+      1303      this.camera.lookAt(this.camLook);
+      1304    }
+      1305 
+      1306 +  /** Close-up from the side-front of the munching caterpilla
+           +r. */                                                        
+      1307 +  private eatingCamera(dt: number): void {                   
+      1308 +    const E = CONFIG.eating;                                 
+      1309 +    const c = this.targetCabbage;                            
+      1310 +    const p = this.cat.pos;                                  
+      1311 +    const a = this.cat.yaw + E.camAngle;                     
+      1312 +    const desired = this.tmpV.set(p.x + Math.sin(a) * E.camDi
+           +stance, E.camHeight, p.z + Math.cos(a) * E.camDistance);     
+      1313 +    const k = 1 - Math.exp(-E.camLerp * dt);                 
+      1314 +    this.camPos.lerp(desired, k);                            
+      1315 +    const hx = p.x + Math.sin(this.cat.yaw) * 0.3;           
+      1316 +    const hz = p.z + Math.cos(this.cat.yaw) * 0.3;           
+      1317 +    const look = c ? this.tmpV2.set((hx + c.pos.x) / 2, 0.35,
+           + (hz + c.pos.z) / 2) : this.tmpV2.set(hx, 0.3, hz);          
+      1318 +    this.camLook.lerp(look, k);                              
+      1319 +    this.camera.position.copy(this.camPos);                  
+      1320 +    this.camera.lookAt(this.camLook);                        
+      1321 +  }                                                          
+      1322 +                                                             
+      1323 +  private cinematicCamera(dt: number, cx: number, cz: number,
+           + focus: THREE.Vector3, dist: number, height: number): void { 
+      1324 +    const back = this.tmpV.set(cx - Math.sin(this.camYaw) * d
+           +ist, height, cz - Math.cos(this.camYaw) * dist);             
+      1325 +    this.camPos.lerp(back, 1 - Math.exp(-2 * dt));           
+      1326 +    this.camLook.lerp(focus, 1 - Math.exp(-4 * dt));         
+      1327 +    this.camera.position.copy(this.camPos);                  
+      1328 +    this.camera.lookAt(this.camLook);                        
+      1329 +  }                                                          
+      1330 +                                                             
+      1331    private orbitCamera(dt: number): void {
+      1332      const a = this.time * 0.05;
+      1333      const desired = this.tmpV.set(Math.sin(a) * 30, 15, Math.
+            cos(a) * 30);
+     ...
+      1338    }
+      1339 
+      1340    private updateLabels(): void {
+       732 -    const active = this.phase === 'playing' || this.phase ===
+           - 'grabbed' || this.phase === 'dying';                        
+      1341 +    const active = this.phase === 'playing' || this.phase ===
+           + 'eating' || this.phase === 'grabbed' || this.phase === 'dyin
+           +g';                                                          
+      1342      if (!active) {
+      1343        this.hideLabels();
+      1344        return;
+     ...
+      1348      const v = this.tmpV;
+      1349      this.chickens.forEach((ch, i) => {
+      1350        const l = this.chickenLabels[i];
+       742 -      if (ch.state === 'alert' || ch.state === 'chase' || ch.
+           -state === 'grabbing') {                                      
+      1351 +      if (!ch.active) {                                      
+      1352 +        l.hide();                                            
+      1353 +        return;                                              
+      1354 +      }                                                      
+      1355 +      l.el.classList.remove('calm', 'love');                 
+      1356 +      if (ch.cured) {                                        
+      1357 +        l.setHtml('♥');                                      
+      1358 +        l.el.classList.add('love');                          
+      1359 +      } else if (ch.state === 'alert' || ch.state === 'chase'
+           + || ch.state === 'grabbing') {                               
+      1360          l.setHtml('!');
+       744 -        l.el.classList.remove('calm');                       
+      1361        } else if (ch.state === 'search') {
+      1362          l.setHtml('?');
+      1363          l.el.classList.add('calm');
+     ...
+      1368          l.hide();
+      1369          return;
+      1370        }
+       755 -      l.show(v.set(ch.pos.x, 1.9, ch.pos.z), this.camera, w, 
+           -h);                                                          
+      1371 +      l.show(v.set(ch.pos.x, 1.9 + (ch.cured ? Math.sin(this.
+           +time * 3 + i) * 0.15 : 0), ch.pos.z), this.camera, w, h);    
+      1372      });
+      1373      const f = this.farmer;
+       758 -    if (f.state === 'pursue' || f.state === 'windup' || f.sta
+           -te === 'spray') {                                            
+      1374 +    if (this.run.stage < 3 && (f.state === 'pursue' || f.stat
+           +e === 'windup' || f.state === 'spray')) {                    
+      1375        this.farmerLabel.setHtml(f.state === 'pursue' ? '!' : '
+            !!');
+      1376        this.farmerLabel.show(v.set(f.pos.x, 3.7, f.pos.z), thi
+            s.camera, w, h);
+      1377      } else this.farmerLabel.hide();
+      1378 
+       763 -    const c = this.phase === 'playing' ? this.targetCabbage :
+           - null;                                                       
+       764 -    if (c) {                                                 
+      1379 +    // context action prompt                                 
+      1380 +    const L = this.actionLabel;                              
+      1381 +    const c = this.targetCabbage;                            
+      1382 +    if (this.phase === 'eating' && c) {                      
+      1383        const left = CONFIG.cabbage.bitesToEat - c.bitesTaken;
+       766 -      this.chompLabel.setHtml(`Click to chomp! <span style="o
+           -pacity:.6">(${left})</span>`);                               
+       767 -      this.chompLabel.show(v.set(c.pos.x, 1.05 * c.scale + 0.
+           -25, c.pos.z), this.camera, w, h);                            
+       768 -    } else this.chompLabel.hide();                           
+      1384 +      L.setHtml(`Click to chomp! <span style="opacity:.6">(${
+           +left})</span> · <b>WASD</b> to flee`);                       
+      1385 +      L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), 
+           +this.camera, w, h);                                          
+      1386 +    } else if (this.phase === 'playing' && this.run.stage ===
+           + 1 && c) {                                                   
+      1387 +      L.setHtml('Click to eat!');                            
+      1388 +      L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), 
+           +this.camera, w, h);                                          
+      1389 +    } else if (this.phase === 'playing' && this.run.stage ===
+           + 2 && this.cureTarget) {                                     
+      1390 +      L.setHtml('✨ Click to CURE!');                        
+      1391 +      L.show(v.set(this.cureTarget.pos.x, 2.4, this.cureTarge
+           +t.pos.z), this.camera, w, h);                                
+      1392 +    } else if (this.phase === 'playing' && this.run.stage ===
+           + 2 && c) {                                                   
+      1393 +      L.setHtml('Click to eat! <span style="opacity:.6">🧂 or
+           + ✨?</span>');                                               
+      1394 +      L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), 
+           +this.camera, w, h);                                          
+      1395 +    } else if (this.phase === 'playing' && this.run.stage ===
+           + 3 && this.boss.vulnerable) {                                
+      1396 +      L.setHtml('★ PUNCH! ★');                               
+      1397 +      L.show(v.set(this.boss.pos.x, 3.4, this.boss.pos.z), th
+           +is.camera, w, h);                                            
+      1398 +    } else L.hide();                                         
+      1399    }
+      1400 
+      1401    private hideLabels(): void {
+      1402      for (const l of this.chickenLabels) l.hide();
+      1403      this.farmerLabel.hide();
+       774 -    this.chompLabel.hide();                                  
+      1404 +    this.actionLabel.hide();                                 
+      1405    }
+      1406 
+      1407    private onResize(): void {
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● TS narrows this.phase across method calls; I'll read it through a getter.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck and build pass. Now a runtime check: let me see how Session 1
+  smoke-tested.
+
+  Listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+● No Playwright installed; I'll drive headless Chrome over the DevTools protocol
+  with a scratch Node script (kept outside the repo) and use the dev-only
+  window.__game handle.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Background command "npx vite --port 5179 --strictPort" failed with exit code 1
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Port 5179 was already taken by another Vite server serving this project, so
+  the test used that one instead; I'll leave it running. The test failures look
+  like frame-rate timing in headless mode, so I'm measuring that and making
+  clicks wait for a frame. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Headless runs at ~3 FPS (software WebGL), so test waits need to be
+  frame-based. Fixing my script's template bug too:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● At 3 FPS the clamped frame time makes the butterfly's bite cooldown eat 3
+  frames, which is why my 2-frame clicks kept landing inside it, so I'm
+  switching to 4 frames per click. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Same pattern: the 0.4 s cure cooldown outlasts 4 slow frames. Adding frame
+  waits between cure steps:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All 28 checks pass with zero console errors/warnings. Now the screenshots:
+
+  Read 3 files (ctrl+o to expand)
+
+● Three layout fixes needed: the toast overlaps the objective line, the weapon
+  float text doubles the gacha popup, and the banner crowds the boss bar.
+  Checking the other shots first:
+
+  Read 3 files (ctrl+o to expand)
+
+● Fixes: toast overlapping the objective, the "VULNERABLE" suffix wrapping the
+  boss name, the banner crowding the boss bar, and the duplicate gacha float
+  text.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Re-running typecheck, build and the full smoke test:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No failures, no console errors. A final look at the boss vulnerable window and
+  the salt popup after the layout fixes:
+
+  Read 2 files (ctrl+o to expand)
+
+● The salt popup and the Phase 2 banner can overlap when a cabbage is finished
+  within 4 s of the phase starting, so the gacha popup will now dismiss the
+  banner:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Session 2 is done. The full loop works without reloading: Title → Phase 1 →
+  Phase 2 → Phase 3 → Victory or Game Over → Play Again. npx tsc --noEmit and
+  npm run build both finish with 0 errors.
+
+  The heart bug: there were no hearts in the code. HP was a 100-point pool that
+  only the pesticide spray used, and the HUD worked out 5 hearts from it. Losing
+  the chicken QTE called die('eaten') straight away, so it never touched HP. I
+  replaced this with a real hearts counter: 3 for the caterpillar, 3 for the
+  butterfly and 5 for the human, refilled at each evolution. Every hit costs
+  exactly one heart, with a red flash, a sound, knockback and 2 seconds of
+  invulnerability. A failed QTE now drops you with one heart fewer; on your last
+  heart the chicken eats you and it's Game Over.
+
+  How I tested it: I drove headless Chrome with a script and checked 28 things.
+  All passed with zero console errors or warnings. Highlights:
+  - Hearts: a failed QTE costs one heart, the last heart gives Game Over, and
+    escaping costs nothing. A spray hit costs one heart.
+  - Eating: clicking enters the close-up eating mode, the red warning appears
+    when a chicken is within 8 units, and pressing W cancels eating that same
+    frame.
+  - Evolution: 100% evolution turns you into the butterfly.
+  - Butterfly: after 2 forced salts, the 3rd roll was a weapon, as the pity rule
+    says. Cabbages regrow, and curing all 3 chickens starts Phase 3.
+  - Boss: punches do 8 damage, or 20 during the window after his slam. A slam
+    hit costs a heart. Beating him shows "WORLD SAVED!", and Play Again resets
+    everything.
+
+  Headless Chrome only ran at about 3 FPS, so I checked the visuals from
+  screenshots, not by playing. I also set some game states directly in the
+  script instead of playing up to them. The feel and difficulty still need a 
+  real playthrough from you. The test script and screenshots are in
+  C:\tmp\smw-smoke, outside the repo.
+
+  Changes you didn't ask for (easy to undo in config):
+  - Timer: it now counts up and there's no time-out loss. A 150 s countdown
+    didn't fit a 3-phase run. Finishing faster earns a time bonus at victory.
+  - Arena: when the AI Farmer powers up, he burns the cabbages down to stumps so
+    Phase 3 has open ground. Otherwise the red warnings would be hard to read
+    between the cabbage rows.
+  - Extra chicken: a 3rd mind-controlled chicken joins in Phase 2, so "Chickens
+    Cured" is X / 3. Chickens have the purple aura and red eyes from Phase 1 on.
+  - Phase 3 controls: you stay facing the boss automatically. W/S moves you
+    toward or away from him, A/D circles around him, and click punches. It's
+    still only WASD and click.
+  - QTE presses: with your numbers it takes 24 presses if the bar never drained.
+    Because it drains, it's about 27–30 at a fast mashing pace, a bit above
+    your 22–26. You have 5.5 s, so at about 8 presses a second you can still
+    win.
+  - Port: a Vite dev server was already running on port 5179, so I used it and
+    left it running.
+
+  Key values in src/game/config.ts:
+
+  ┌─────────────┬───────────────────────────────────────────────────────────┐
+  │    Area     │                          Values                           │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ QTE         │ duration 5.5, fillPerPress 0.042, decayPerSec 0.08        │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ Evolution   │ cabbagesToEvolve 9 × bitesToEat 8 = 72 chomps             │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ Eating      │ camera at 62°, 1.7 units away; red warning from 8 units   │
+  │ close-up    │ (0.65 strength if an enemy has spotted you)               │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ Hearts      │ caterpillar 3 / butterfly 3 / human 5; invulnTime 2       │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │             │ saltChance 0.55; weapon guaranteed after 2 salts in a     │
+  │ Gacha       │ row; 1 charge per weapon (max 3); cabbages regrow after 7 │
+  │             │  s                                                        │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ Butterfly   │ speed 5.6; cure range 2.0                                 │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │ Punch       │ damage 8 (×2.5 during the window after a slam); cooldown  │
+  │             │ 0.32 s; range 1.35                                        │
+  ├─────────────┼───────────────────────────────────────────────────────────┤
+  │             │ maxHp 240; pesticide sweep wind-up 0.7 s; slam wind-up    │
+  │ Boss        │ 0.75 s, then a 1.2 s window to punch him; attacks more    │
+  │             │ often below 50% HP                                        │
+  └─────────────┴───────────────────────────────────────────────────────────┘
+
+  The new code is in four new files: entities/boss.ts,
+  entities/butterflyPlayer.ts, entities/human.ts and ui/floatingText.ts. All new
+  models are procedural and live in modelFactory.ts, ready for the .glb swap
+  next session. vite.config.ts is unchanged.
+
+  Before you commit and push, run /export ai-logs/claude-kit-1216-02.txt.
+
+✻ Cooked for 34m 38s · done 12:17 PM

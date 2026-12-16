@@ -1,0 +1,336 @@
+import { ICONS } from './icons';
+
+const $ = <T extends HTMLElement>(root: HTMLElement, sel: string): T => {
+  const el = root.querySelector<T>(sel);
+  if (!el) throw new Error(`HUD element missing: ${sel}`);
+  return el;
+};
+
+export type FormIcon = 'caterpillar' | 'butterfly' | 'human';
+
+/** In-game heads-up display (DOM overlay). */
+export class Hud {
+  readonly root: HTMLDivElement;
+  private readonly score: HTMLElement;
+  private readonly timer: HTMLElement;
+  private readonly phaseLabel: HTMLElement;
+  private readonly goal: HTMLElement;
+  private readonly formIcon: HTMLElement;
+  private readonly progRow: HTMLElement;
+  private readonly progLabel: HTMLElement;
+  private readonly progValue: HTMLElement;
+  private readonly progFill: HTMLElement;
+  private readonly weapon: HTMLElement;
+  private readonly hearts: HTMLElement;
+  private readonly hidden: HTMLElement;
+  private readonly spotted: HTMLElement;
+  private readonly qte: HTMLElement;
+  private readonly qteFill: HTMLElement;
+  private readonly qteTime: HTMLElement;
+  private readonly pauseBtn: HTMLButtonElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private readonly damage: HTMLElement;
+  private readonly danger: HTMLElement;
+  private readonly flash: HTMLElement;
+  private readonly toast: HTMLElement;
+  private readonly banner: HTMLElement;
+  private readonly gacha: HTMLElement;
+  private readonly boss: HTMLElement;
+  private readonly bossFill: HTMLElement;
+  private readonly bossLag: HTMLElement;
+  private readonly hint: HTMLElement;
+  private toastTimer = 0;
+  private bannerTimer = 0;
+  private gachaTimer = 0;
+  private lastScore = -1;
+  private lastTime = '';
+  private lastHearts = '';
+  private lastWeapon = -1;
+  private bossLagFrac = 1;
+  private dangerPhase = 0;
+
+  constructor(parent: HTMLElement, onPause: () => void, onMute: () => void) {
+    this.root = document.createElement('div');
+    this.root.className = 'hud hidden';
+    this.root.innerHTML = `
+      <div class="danger-vignette"></div>
+      <div class="damage-vignette"></div>
+      <div class="flash-overlay"></div>
+      <div class="hud-tl panel">
+        <span class="icon">${ICONS.leaf}</span><span class="score">0</span>
+      </div>
+      <div class="hud-tc">
+        <div class="phase-label">Phase 1: Caterpillar</div>
+        <div class="timer panel">0:00</div>
+        <div class="goal"></div>
+        <div class="boss-bar">
+          <div class="boss-name">AI FARMER — PROTOCOL: EXTINCTION</div>
+          <div class="boss-track"><div class="boss-lag"></div><div class="boss-fill"></div></div>
+        </div>
+      </div>
+      <div class="hud-tr">
+        <button class="btn-icon pause" title="Pause (P / Esc)">${ICONS.pause}</button>
+        <button class="btn-icon mute" title="Mute (M)">${ICONS.soundOn}</button>
+      </div>
+      <div class="hud-bl panel">
+        <span class="cat-icon">${ICONS.caterpillar}</span>
+        <div class="bars">
+          <div class="prog-row">
+            <div class="bar-label"><span class="prog-label">Evolution</span> <span class="prog-value">0%</span></div>
+            <div class="bar evo"><div class="fill"></div></div>
+          </div>
+          <div class="weapon-row"></div>
+          <div class="bar-label hp-label"><span class="hearts"></span></div>
+        </div>
+      </div>
+      <div class="badge hidden-badge"><span class="icon">${ICONS.leaf}</span>HIDDEN</div>
+      <div class="badge spotted-badge">Spotted!</div>
+      <div class="qte">
+        <div class="qte-title">MASH <kbd>SPACE</kbd> TO ESCAPE!</div>
+        <div class="bar qte-bar"><div class="fill"></div></div>
+        <div class="qte-time"><div class="fill"></div></div>
+      </div>
+      <div class="banner"><div class="banner-title"></div><div class="banner-sub"></div></div>
+      <div class="gacha"></div>
+      <div class="toast"></div>
+      <div class="hint"></div>
+    `;
+    parent.appendChild(this.root);
+    this.score = $(this.root, '.score');
+    this.timer = $(this.root, '.timer');
+    this.phaseLabel = $(this.root, '.phase-label');
+    this.goal = $(this.root, '.goal');
+    this.formIcon = $(this.root, '.cat-icon');
+    this.progRow = $(this.root, '.prog-row');
+    this.progLabel = $(this.root, '.prog-label');
+    this.progValue = $(this.root, '.prog-value');
+    this.progFill = $(this.root, '.evo .fill');
+    this.weapon = $(this.root, '.weapon-row');
+    this.hearts = $(this.root, '.hearts');
+    this.hidden = $(this.root, '.hidden-badge');
+    this.spotted = $(this.root, '.spotted-badge');
+    this.qte = $(this.root, '.qte');
+    this.qteFill = $(this.root, '.qte-bar .fill');
+    this.qteTime = $(this.root, '.qte-time .fill');
+    this.pauseBtn = $(this.root, '.pause');
+    this.muteBtn = $(this.root, '.mute');
+    this.damage = $(this.root, '.damage-vignette');
+    this.danger = $(this.root, '.danger-vignette');
+    this.flash = $(this.root, '.flash-overlay');
+    this.toast = $(this.root, '.toast');
+    this.banner = $(this.root, '.banner');
+    this.gacha = $(this.root, '.gacha');
+    this.boss = $(this.root, '.boss-bar');
+    this.bossFill = $(this.root, '.boss-fill');
+    this.bossLag = $(this.root, '.boss-lag');
+    this.hint = $(this.root, '.hint');
+    this.pauseBtn.addEventListener('click', onPause);
+    this.muteBtn.addEventListener('click', onMute);
+  }
+
+  setVisible(v: boolean): void {
+    this.root.classList.toggle('hidden', !v);
+  }
+
+  /** Phase name, form icon, objective and controls hint. */
+  setStage(label: string, icon: FormIcon, objective: string, hint: string, stage = 1): void {
+    this.root.classList.remove('stage-1', 'stage-2', 'stage-3');
+    this.root.classList.add(`stage-${stage}`);
+    this.phaseLabel.textContent = label;
+    this.formIcon.innerHTML = ICONS[icon];
+    this.goal.textContent = objective;
+    this.hint.textContent = hint;
+  }
+
+  setObjective(text: string): void {
+    if (this.goal.textContent !== text) this.goal.textContent = text;
+  }
+
+  setScore(n: number): void {
+    if (n === this.lastScore) return;
+    if (this.lastScore >= 0 && n > this.lastScore) {
+      this.score.classList.remove('pop');
+      void this.score.offsetWidth;
+      this.score.classList.add('pop');
+    }
+    this.lastScore = n;
+    this.score.textContent = String(n);
+  }
+
+  /** Elapsed run time (counts up). */
+  setTimer(seconds: number): void {
+    const s = Math.max(0, Math.floor(seconds));
+    const txt = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (txt !== this.lastTime) {
+      this.lastTime = txt;
+      this.timer.textContent = txt;
+    }
+  }
+
+  /** Main progress bar (Evolution % or Chickens Cured X / N). Pass null to hide. */
+  setProgress(label: string | null, value = '', frac = 0): void {
+    this.progRow.style.display = label === null ? 'none' : '';
+    if (label === null) return;
+    if (this.progLabel.textContent !== label) this.progLabel.textContent = label;
+    if (this.progValue.textContent !== value) this.progValue.textContent = value;
+    this.progFill.style.width = `${Math.min(100, Math.max(0, frac * 100))}%`;
+  }
+
+  /** Weapon charges (Phase 2). Pass -1 to hide. */
+  setWeapon(charges: number): void {
+    if (charges === this.lastWeapon) return;
+    const gained = charges > this.lastWeapon && this.lastWeapon >= 0;
+    this.lastWeapon = charges;
+    if (charges < 0) {
+      this.weapon.style.display = 'none';
+      return;
+    }
+    this.weapon.style.display = '';
+    this.weapon.innerHTML =
+      charges > 0
+        ? `<span class="wand-icon">${ICONS.wand}</span> Weapon ×${charges} <span class="sub">— click a chicken!</span>`
+        : `<span class="wand-icon empty">${ICONS.wand}</span> No weapon <span class="sub">— eat cabbages</span>`;
+    this.weapon.classList.toggle('armed', charges > 0);
+    if (gained) {
+      this.weapon.classList.remove('pop');
+      void this.weapon.offsetWidth;
+      this.weapon.classList.add('pop');
+    }
+  }
+
+  setHearts(n: number, max: number): void {
+    const key = `${n}/${max}`;
+    if (key === this.lastHearts) return;
+    const prev = this.lastHearts ? Number(this.lastHearts.split('/')[0]) : n;
+    this.lastHearts = key;
+    this.hearts.innerHTML = Array.from({ length: max }, (_, i) => {
+      const cls = i < n ? '' : i < prev ? 'empty lost' : 'empty';
+      return `<span class="heart ${cls}">${ICONS.heart}</span>`;
+    }).join('');
+  }
+
+  setStealth(hidden: boolean, spotted: boolean): void {
+    this.hidden.classList.toggle('show', hidden && !spotted);
+    this.spotted.classList.toggle('show', spotted);
+  }
+
+  setQte(visible: boolean, fill = 0, timeFrac = 1): void {
+    this.qte.classList.toggle('show', visible);
+    if (!visible) return;
+    this.qteFill.style.width = `${Math.min(100, fill * 100)}%`;
+    this.qteTime.style.width = `${Math.max(0, timeFrac * 100)}%`;
+    this.qte.classList.toggle('urgent', timeFrac < 0.35);
+  }
+
+  qtePulse(): void {
+    this.qte.classList.remove('pulse');
+    void this.qte.offsetWidth;
+    this.qte.classList.add('pulse');
+  }
+
+  /** Boss HP bar (Phase 3). */
+  setBoss(visible: boolean, hpFrac = 1, vulnerable = false): void {
+    this.boss.classList.toggle('show', visible);
+    if (!visible) {
+      this.bossLagFrac = 1;
+      return;
+    }
+    this.bossFill.style.width = `${Math.max(0, hpFrac * 100)}%`;
+    this.boss.classList.toggle('vulnerable', vulnerable);
+    // trailing "damage taken" bar
+    if (hpFrac > this.bossLagFrac) this.bossLagFrac = hpFrac;
+    this.bossLagFrac += (hpFrac - this.bossLagFrac) * 0.04;
+    this.bossLag.style.width = `${Math.max(0, this.bossLagFrac * 100)}%`;
+  }
+
+  bossHitShake(): void {
+    this.boss.classList.remove('hit');
+    void this.boss.offsetWidth;
+    this.boss.classList.add('hit');
+  }
+
+  /** Red pulsing screen-edge warning; level 0..1 (pulse speeds up with level). */
+  setDanger(level: number, dt: number): void {
+    if (level <= 0.001) {
+      this.danger.style.opacity = '0';
+      return;
+    }
+    this.dangerPhase += dt * (3 + level * 11);
+    const pulse = 0.55 + 0.45 * Math.sin(this.dangerPhase);
+    this.danger.style.opacity = (Math.min(1, level) * pulse).toFixed(3);
+  }
+
+  setPaused(paused: boolean): void {
+    this.pauseBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
+  }
+
+  setMuted(muted: boolean): void {
+    this.muteBtn.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
+  }
+
+  flashDamage(): void {
+    this.damage.classList.remove('on');
+    void this.damage.offsetWidth;
+    this.damage.classList.add('on');
+  }
+
+  /** Full-screen colour flash (transformations). */
+  flashScreen(color: string): void {
+    this.flash.style.background = color;
+    this.flash.classList.remove('on');
+    void this.flash.offsetWidth;
+    this.flash.classList.add('on');
+  }
+
+  showToast(text: string, seconds = 1.6): void {
+    this.toast.textContent = text;
+    this.toast.classList.add('show');
+    this.toastTimer = seconds;
+  }
+
+  showBanner(title: string, sub: string, seconds = 3.5): void {
+    $(this.banner, '.banner-title').textContent = title;
+    $(this.banner, '.banner-sub').textContent = sub;
+    this.banner.classList.add('show');
+    this.bannerTimer = seconds;
+  }
+
+  /** Centre-screen gacha text. `cls` = rolling | salt | weapon. */
+  showGacha(html: string, cls: string, seconds = 1.4): void {
+    this.banner.classList.remove('show');
+    this.bannerTimer = 0;
+    this.gacha.className = `gacha show ${cls}`;
+    this.gacha.innerHTML = html;
+    this.gachaTimer = seconds;
+  }
+
+  update(dt: number): void {
+    if (this.toastTimer > 0) {
+      this.toastTimer -= dt;
+      if (this.toastTimer <= 0) this.toast.classList.remove('show');
+    }
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.banner.classList.remove('show');
+    }
+    if (this.gachaTimer > 0) {
+      this.gachaTimer -= dt;
+      if (this.gachaTimer <= 0) this.gacha.classList.remove('show');
+    }
+  }
+
+  reset(): void {
+    this.lastScore = -1;
+    this.lastHearts = '';
+    this.lastWeapon = -2;
+    this.setQte(false);
+    this.setStealth(false, false);
+    this.setBoss(false);
+    this.setWeapon(-1);
+    this.danger.style.opacity = '0';
+    for (const el of [this.toast, this.banner, this.gacha]) el.classList.remove('show');
+    this.toastTimer = this.bannerTimer = this.gachaTimer = 0;
+    this.damage.classList.remove('on');
+    this.flash.classList.remove('on');
+  }
+}

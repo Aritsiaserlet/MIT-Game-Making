@@ -1,0 +1,425 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> # Session 1: Core Playable 3D Vertical Slice ("Save My World")                
+                                                                                
+  ## 1. Objective and Context                                                   
+  Build a playable 3D browser game (Minimum Viable Game) using Vite +           
+  TypeScript + Three.js for a 48-hour game jam.                                 
+  - **Theme ("Save The World"):** "The World" means yourself. Saving the world  
+  means loving yourself, surviving the dangers of the farm, and growing from a  
+  tiny caterpillar into a free butterfly.                                       
+  - **Tagline to display subtly in UI/Ending:** "Surviving to fly free is       
+  saving your own world."                                                       
+  - **Visual Style:** Warm cozy low-poly 3D farm (flat-shaded low-poly          
+  aesthetic, soft daylight sky with low-poly clouds, warm dirt rows, green      
+  low-poly cabbages, cute segmented green caterpillar with antennae, wooden     
+  fence perimeter, windmill on a background hill, scarecrow, wooden leaf sign). 
+                                                                                
+  ## 2. Requirements                                                            
+                                                                                
+  ### A. Tech & Architecture                                                    
+  - Initialize Vite + TypeScript + Three.js (`vite.config.ts` with `base:       
+  './'`).                                                                       
+  - Clean modular structure: `src/game/` (loop, state, input), `src/entities/`  
+  (caterpillar, cabbage, chicken, farmer), `src/world/` (farm environment,      
+  lighting), `src/assets/modelFactory.ts` (procedural low-poly meshes now,      
+  designed for easy `.glb` swap later), `src/ui/` (HUD, menus),                 
+  `src/audio/sfx.ts` (Web Audio API procedural sounds + mute toggle).           
+                                                                                
+  ### B. Core Gameplay Loop (Understandable in 30 seconds)                      
+  1. **Start:** Title screen with theme tagline, concise control hints, and     
+  Play button.                                                                  
+  2. **Spawn:** Caterpillar hatches from an egg at a random safe spawn point in 
+  the cabbage field.                                                            
+  3. **Camera & Movement:** Smooth third-person follow camera behind the        
+  caterpillar. `WASD` moves the caterpillar smoothly on the ground with a cute  
+  inchworm wiggle animation. **No dash ability.**                               
+  4. **Eating Cabbages (Risk-Reward Core):**                                    
+     - Farm contains a field of cabbages (cabbage is the ONLY crop).            
+     - When near an intact cabbage, show a subtle world/HUD prompt and let the  
+  player **rapidly Left-Click** to chomp it.                                    
+     - Each click triggers a chomp particle burst, crunch SFX, cabbage          
+  wobble/shrink, +Score, and +Evolution progress.                               
+     - Once fully eaten, the cabbage disappears (leaving a flat dirt patch or   
+  tiny stump) — meaning **eating removes cover you could have hidden behind!**  
+  5. **Stealth & Cover Mechanic:**                                              
+     - The player hides from both the Chicken and the Farmer by positioning     
+  behind/tightly next to an intact cabbage so the cabbage blocks line-of-sight. 
+     - Show a clear subtle stealth indicator (e.g., leaf/hidden badge or gentle 
+  outline/icon) when the caterpillar is safely hidden behind a cabbage.         
+  6. **Enemy 1: Chicken (Patrol + Forward Cone Vision + Spacebar QTE):**        
+     - Patrols between farm rows.                                               
+     - **Vision:** Ground-level forward **cone** (render a soft translucent     
+  vision cone on the ground so the player reads danger instantly). Blocked by   
+  intact cabbages (line-of-sight occlusion).                                    
+     - **Detection & Attack:** Alerts with `!` icon + cluck SFX and rushes      
+  toward the caterpillar.                                                       
+     - **Grab QTE:** If the chicken catches the caterpillar, enter a Struggle   
+  QTE where the player must **mash `Spacebar` rapidly** to fill an escape gauge 
+  before a short timer runs out.                                                
+       - Success: Escape with brief knockback + 2s invulnerability so the       
+  player can flee.                                                              
+       - Failure: Eaten by the chicken -> Game Over.                            
+  7. **Enemy 2: Farmer (Patrol + Elevated Bird's-Eye Awareness + Pesticide      
+  Spray):**                                                                     
+     - Walks along farm paths carrying a pesticide sprayer.                     
+     - **Vision:** Elevated wide/bird's-eye sweeping detection zone             
+  ahead/around the farmer (rendered clearly as a soft ground warning zone).     
+  Intact cabbages provide cover when the caterpillar hides tightly behind them. 
+     - **Attack:** Clear `!` alert telegraph (0.7s wind-up) before spraying a   
+  visible white pesticide mist cloud in front of them. Getting hit drains HP    
+  quickly (or deals heavy damage with hit flash + spray hiss SFX). HP reaching  
+  0 -> Game Over.                                                               
+  8. **Win / Lose Conditions:**                                                 
+     - **Win:** Fill the Evolution Bar to 100% before the countdown timer ends  
+  -> short evolution celebration where the caterpillar transforms into a        
+  butterfly and flies up into the sunny sky + Victory screen with Score, Time,  
+  and Play Again button.                                                        
+     - **Lose:** Eaten by chicken (failed Spacebar QTE), HP hits 0 from farmer  
+  pesticide spray, or Countdown Timer hits 0 -> Game Over screen with reason +  
+  Play Again button.                                                            
+                                                                                
+  ### C. HUD & Minimum Viable Game Polish                                       
+  - Top-left: Leaf icon + Score counter.                                        
+  - Top-center: Countdown timer + quick goal text.                              
+  - Top-right: Pause button + Audio Mute toggle.                                
+  - Bottom-left: Cute caterpillar icon + Evolution Bar (and HP hearts/bar       
+  clearly visible).                                                             
+  - Center (contextual): Spacebar mash bar when grabbed by chicken, subtle      
+  "Hidden" indicator when safely behind a cabbage.                              
+  - Fully working Restart / Play Again without reloading the page (clean state  
+  reset).                                                                       
+                                                                                
+  ## 3. Scope (What must NOT change / Out of Scope for Session 1)               
+  - Do NOT add dash, combat weapons, or multiple crop types (cabbage only).     
+  - Do NOT load external image/audio/model URLs that could break offline or on  
+  itch.io.                                                                      
+  - Do NOT over-engineer physics libraries yet; simple deterministic 2D-plane   
+  collision + ray/circle occlusion in Three.js is faster, cleaner, and          
+  bug-free.                                                                     
+                                                                                
+  ## 4. Acceptance Criteria                                                     
+  - Game runs smoothly in browser via `npm run dev` and builds cleanly via `npm 
+  run build` with 0 TypeScript/console errors.                                  
+  - Player can start from Title Screen, move with `WASD`, chomp cabbages with   
+  rapid Left-Click, hide behind intact cabbages, dodge Chicken cone + survive   
+  Spacebar QTE, dodge Farmer spray, and reach both Win (butterfly evolution)    
+  and Lose states, then Restart cleanly.                                        
+  - Cozy low-poly aesthetic clearly matches a bright daylight farm with         
+  cabbages, fences, scarecrow, and windmill.                                    
+                                                                                
+  ## 5. Verification                                                            
+  1. Run `npx tsc --noEmit`.                                                    
+  2. Run `npm run build` and verify `dist/index.html` uses relative paths       
+  (`./`).                                                                       
+  3. Summarize exact files created, controls implemented, and any tuning        
+  constants in one central config file (`src/game/config.ts`) so we can easily  
+  tune difficulty later.                                                        
+                                                                                
+  ## 6. Stopping Conditions                                                     
+  - Stop immediately after Verification passes and report the summary.          
+  - Remind me to run `/export ai-logs/claude-kit-1216-01.txt` before committing 
+  and pushing.                                                                  
+  - If any dependency installation or build step fails after 2 attempts, stop   
+  and report the exact error instead of improvising workarounds.                
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Write(src\assets\modelFactory.ts)
+  ⎿  Wrote 597 lines to src\assets\modelFactory.ts
+       1 import * as THREE from 'three';
+       2 
+       3 /**
+       4  * Procedural low-poly model factory.
+       5  *
+       6  * Every function returns a plain THREE.Group (plus named handle
+         s for animation).
+       7  * To swap in real `.glb` art later, keep the same return shapes
+          and replace a
+       8  * function body with a GLTFLoader clone — gameplay code only de
+     … +590 lines (~20 KB) (ctrl+o to expand)
+
+● Dependencies are installed and the core modules and model factory are written;
+  I'm now building the entities, world, UI, audio, and game loop. · summary
+
+● Update(src\assets\modelFactory.ts)
+  ⎿  Added 5 lines, removed 2 lines
+      464    g.add(mesh(box(1.8, 0.12, 0.12), wood, 0, 1.9, 0));
+      465    g.add(mesh(box(0.8, 0.9, 0.4), mat(0x6c8fc7), 0, 1.75, 0));
+           // shirt
+      466    for (const s of [-1, 1]) g.add(mesh(box(0.55, 0.28, 0.3), ma
+           t(0x6c8fc7), 0.6 * s, 1.88, 0));
+      467 -  for (const s of [-1, 1]) g.add(mesh(cone(0.1, 0.3, 4), mat(P
+          -ALETTE.straw), 0.95 * s, 1.88, 0)).children;                  
+      468 -  g.children.slice(-2).forEach((c, i) => (c.rotation.z = (i ==
+          -= 0 ? 1 : -1) * Math.PI / 2));                                
+      467 +  for (const s of [-1, 1]) {                                  
+      468 +    const tuft = mesh(cone(0.1, 0.3, 4), mat(PALETTE.straw), 0
+          +.95 * s, 1.88, 0);                                            
+      469 +    tuft.rotation.z = -s * (Math.PI / 2);                     
+      470 +    g.add(tuft);                                              
+      471 +  }                                                           
+      472    g.add(mesh(ico(0.3, 1), mat(0xd9b77e), 0, 2.5, 0)); // burla
+           p head
+      473    g.add(mesh(cyl(0.55, 0.55, 0.05, 8), mat(PALETTE.straw), 0,
+           2.75, 0));
+      474    g.add(mesh(cone(0.3, 0.45, 8), mat(PALETTE.straw), 0, 2.98,
+           0));
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Write(src\entities\chicken.ts)
+  ⎿  Wrote 244 lines to src\entities\chicken.ts
+       1 import * as THREE from 'three';
+       2 import { createChicken, type ChickenModel } from '../assets/mode
+         lFactory';
+       3 import { CONFIG } from '../game/config';
+       4 import { dampAngle, dist2D, inSector, pushOutOfCircle, wrapAngle
+         , yawTo, type P2 } from '../game/collision';
+       5 import { lineBlocked } from '../game/sight';
+       6 import type { Cabbage } from './cabbage';
+       7 import { VisionZone } from './visionZone';
+       8 
+     … +236 lines (ctrl+o to expand)
+
+● Write(src\entities\farmer.ts)
+  ⎿  Wrote 232 lines to src\entities\farmer.ts
+       1 import * as THREE from 'three';
+       2 import { createFarmer, type FarmerModel } from '../assets/modelF
+         actory';
+       3 import { CONFIG } from '../game/config';
+       4 import { dampAngle, dist2D, inSector, turnToward, yawTo, type P2
+          } from '../game/collision';
+       5 import { lineBlocked } from '../game/sight';
+       6 import type { Cabbage } from './cabbage';
+       7 import type { ChickenTarget } from './chicken';
+       8 import { VisionZone } from './visionZone';
+     … +224 lines (ctrl+o to expand)
+
+● Entities (cabbage, caterpillar, chicken, farmer, vision zones) are done. Next:
+  the farm environment, lighting, particles, then audio/UI and the main game
+  loop.
+
+● Write(src\world\farm.ts)
+  ⎿  Wrote 220 lines to src\world\farm.ts
+       1 import * as THREE from 'three';
+       2 import {
+       3   PALETTE,
+       4   createBarn,
+       5   createCloud,
+       6   createFenceSegment,
+       7   createFlower,
+       8   createGrassTuft,
+       9   createLeafSign,
+      10   createRock,
+     … +210 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(src\audio\sfx.ts)
+  ⎿  Wrote 187 lines to src\audio\sfx.ts
+       1 /**
+       2  * Procedural Web Audio sound effects — no audio files, works of
+         fline / on itch.io.
+       3  * The AudioContext is created lazily on the first user gesture
+         (browser autoplay rules).
+       4  */
+       5 const MUTE_KEY = 'save-my-world-muted';
+       6 
+       7 class Sfx {
+       8   private ctx: AudioContext | null = null;
+     … +179 lines (ctrl+o to expand)
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Write(src\ui\styles.css)
+  ⎿  Wrote 526 lines to src\ui\styles.css
+      1 :root {
+      2   --cream: #fff8ea;
+      3   --ink: #4a3523;
+      4   --leaf: #6cc04a;
+      5   --leaf-dark: #3f7d2a;
+      6   --wood: #a0703f;
+      7   --danger: #ff5a3c;
+      8   --font: 'Trebuchet MS', 'Segoe UI Rounded', 'Segoe UI', 'Nunito
+        ', system-ui, sans-serif;
+      9 }
+     … +517 lines (ctrl+o to expand)
+
+● Environment, particles, audio, HUD, and menus are written. Now the central
+  Game class that ties everything together (phases, eating, stealth, QTE, spray,
+  evolution cinematic, restart).
+
+  Ran 2 shell commands · 1 failed (ctrl+o to expand)
+
+● Write(src\game\loop.ts)
+  ⎿  Wrote 787 lines to src\game\loop.ts
+       1 import * as THREE from 'three';
+       2 import { createButterfly, createChrysalis, createEgg, type Butte
+         rflyModel } from '../assets/modelFactory';
+       3 import { sfx } from '../audio/sfx';
+       4 import { Cabbage } from '../entities/cabbage';
+       5 import { Caterpillar } from '../entities/caterpillar';
+       6 import { Chicken, type ChickenTarget } from '../entities/chicken
+         ';
+       7 import { Farmer } from '../entities/farmer';
+       8 import { Hud } from '../ui/hud';
+     … +779 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck passes. Building:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build is clean and dist/index.html uses ./ paths. Before reporting, I want to
+  confirm the game actually runs with no console errors, so I'll drive it in a
+  headless browser.
+
+  Listed 1 directory, ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● The headless renderer is slow, so game time lags behind wall time, and the
+  test moved on before hatch finished. I'm checking the frame rate and
+  screenshots before changing the test. · summary
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+∷ Auto mode allowed a read outside the working directories · set 
+  permissions.blockReadsOutsideWorkingDirectories to true in settings to
+  block such reads
+
+● Visuals check out, and the test failures come from headless rendering running
+  about 5x slow, not from the game. I'm fixing one real bug, where multiple
+  Space presses in a frame count as one, then rerunning the test with
+  condition-based waits. · summary
+
+  Ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● The test path now covers the full chain, from chicken movement and chasing
+  through to the win, pause and timeout. I'm fixing the deprecated
+  PCFSoftShadowMap setting next, since it's the only warning from our code. 
+  · summary
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● Rendering checks out for spray mist, the !! telegraph, HP loss, and victory
+  (the 0:00 / 0 cabbages readout is just from faking evolution progress after a
+  restart). I'm enlarging the butterfly slightly, then running final
+  verification. · summary
+  Ran 1 shell command (ctrl+o to expand)
+
+● Verification passes. One last smoke run to confirm the shadow warning is gone:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Stop Task
+  ⎿  npx vite --port 5179 --strictPort · stopped
+
+● Session 1 is done and all the verification steps passed. You can start the
+  game, reach both endings and restart without reloading the page.
+
+  Verification
+  - npx tsc --noEmit exits with 0 errors.
+  - npm run build is clean, and dist/index.html loads ./assets/index-*.js and
+    ./assets/index-*.css (relative paths).
+  - I ran an automated headless-Chrome playthrough that covered every path.
+    Start, hatch, move and chomp all work, and 6 clicks finish a cabbage. The
+    chicken can't see through cabbages, and the farmer is only blocked when
+    you're right up against one. The chicken spotted, chased and grabbed the
+    caterpillar, and mashing Space escaped with 2s of invulnerability. The
+    farmer's wind-up and spray did damage, and enough spray killed the
+    caterpillar. After that I checked a clean restart, the butterfly win, pause,
+    losing on time, and being eaten. The game produced 0 console errors or 
+    warnings.
+  - The win test faked the Evolution Bar instead of eating 10 cabbages. Nobody
+    has played a full round by hand yet, so difficulty is untested; the numbers
+    are all in src/game/config.ts.
+
+  Fixes found during testing
+  - Several Space presses in one frame were counting as one, which would make
+    the escape harder on slow machines. Each press now counts.
+  - I swapped out a shadow setting that three.js r187 no longer supports.
+
+  Files created
+  - Root: package.json, tsconfig.json, vite.config.ts (base: './'), index.html,
+    .gitignore
+  - src/main.ts: the entry point. It also exposes window.__game in dev mode
+    only, for console debugging; it isn't in the production build.
+  - src/game/:
+    - config.ts: all tuning numbers
+    - loop.ts: the Game class (game phases, eating, hiding, the grab QTE, spray,
+      the evolution cutscene, cameras, restart)
+    - input.ts, state.ts
+    - collision.ts: flat 2D math for collisions and vision cones
+    - sight.ts: checks whether a cabbage blocks an enemy's view
+  - src/entities/: caterpillar.ts, cabbage.ts, chicken.ts, farmer.ts,
+    visionZone.ts (the see-through cones drawn on the ground)
+  - src/world/: farm.ts (rows, fence, scarecrow, windmill on a hill, barn, leaf
+    sign, trees, clouds), lighting.ts (sun, shadows, gradient sky), particles.ts
+  - src/assets/modelFactory.ts: all the low-poly models are built in code, so
+    nothing loads from outside. Each function returns a named set of parts, so
+    you can swap in .glb files later without touching gameplay code.
+  - src/ui/: hud.ts, menus.ts, worldLabels.ts (the ! markers and the chomp
+    prompt), icons.ts (built-in SVGs), styles.css
+  - src/audio/sfx.ts: all sounds are generated with the Web Audio API, no audio
+    files. Mute is saved between sessions.
+
+  Controls
+  - W/S: crawl forward/back
+  - A/D: turn (the camera follows from behind)
+  - Left-click, rapidly: chomp a nearby cabbage
+  - Space, mash: escape when the chicken grabs you
+  - P / Esc: pause
+  - M: mute
+  - The top-right HUD buttons also pause and mute.
+
+  Tuning constants in src/game/config.ts
+
+  ┌─────────┬────────────────────────────────────────────────────────────────┐
+  │  Area   │                           Key values                           │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ Run     │ timeLimit 150s · cabbagesToEvolve 10 · time bonus 5 points per │
+  │         │  second left                                                   │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ Player  │ speed 3.2 · turnSpeed 3.4 · maxHp 100 · invulnTime 2s          │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ Cabbage │ 54 cabbages in 6 rows · bitesToEat 6 · 10 points per bite + 50 │
+  │         │  per cabbage · biteCooldown 0.07s · coverRange 0.6             │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │         │ 2 patrol routes · chaseSpeed 3.9 · visionRange 7 · cone 32°    │
+  │ Chicken │ half-angle · alertTime 0.45s · loseSightTime 1.3s · stunTime   │
+  │         │ 2.4s                                                           │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ QTE     │ duration 3s · fillPerPress 0.085 · decayPerSec 0.22            │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │         │ visionRange 9 with a 35° gaze sweep · nearRadius 2.4 ·         │
+  │ Farmer  │ tightCoverRange 0.55 · windupTime 0.7s · sprayDps 55 ·         │
+  │         │ sprayRange 4.2 · cooldown 1.8s                                 │
+  ├─────────┼────────────────────────────────────────────────────────────────┤
+  │ Camera  │ distance 6.2 · height 4.4 · fov 55                             │
+  └─────────┴────────────────────────────────────────────────────────────────┘
+
+  Design choices to check
+  - A/D turn the caterpillar rather than strafe, so the follow camera stays
+    behind it.
+  - The "Hidden" badge only appears when an enemy is looking your way and a
+    cabbage is blocking it, so it means something when it shows.
+  - The farmer's spray is blocked by tight cabbage cover too, the same rule as
+    his vision.
+  - I used two chickens, one on the north rows and one on the south, to keep the
+    field tense.
+
+  Notes
+  - The JS bundle is about 628 kB (162 kB gzipped), mostly three.js. Vite's size
+    warning is raised to 1000 kB in vite.config.ts.
+  - Nothing has been committed. git status shows the new files plus your
+    existing CLAUDE.md.
+
+  ⚠️ Before committing and pushing, run /export ai-logs/claude-kit-1216-01.txt.
+
+✻ Crunched for 24m 3s · done 10:15 AM
+
+※ recap: The goal was the Session 1 playable caterpillar stealth game, and it's finished: the build and typecheck pass and an automated playthrough reached every win and lose path with zero console errors. Your next step is to run /export ai-logs/claude-kit-1216-01.txt, then commit and push. (turn off recaps in /config)
