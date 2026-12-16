@@ -167,6 +167,7 @@ export class Farmer {
 
     this.animate(dt);
     this.sync();
+    this.model.rig?.update(dt);
     return event;
   }
 

@@ -131,6 +131,7 @@ export class HumanPlayer {
       m.armL.position.z = m.armR.position.z = 0;
       m.torso.position.y = 0.85 + Math.abs(Math.sin(t * 8)) * 0.12;
     }
+    m.rig?.update(dt);
     if (this.scripted) return;
     m.root.position.set(this.pos.x, 0, this.pos.z);
     if (this.down) {

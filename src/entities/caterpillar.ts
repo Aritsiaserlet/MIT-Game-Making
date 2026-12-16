@@ -136,6 +136,8 @@ export class Caterpillar {
     for (const [i, a] of this.model.antennae.entries()) {
       a.rotation.x = -0.25 + Math.sin(time * 6 + i) * 0.12 + moving * 0.2;
     }
+    // GLB model: copy the wiggle handles onto the skeleton
+    this.model.rig?.update(dt);
 
     if (this.flash > 0) {
       this.flash -= dt;

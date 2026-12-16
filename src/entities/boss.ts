@@ -251,6 +251,7 @@ export class Boss {
 
     this.animate(dt);
     this.sync();
+    this.model.rig?.update(dt);
     return ev;
   }
 

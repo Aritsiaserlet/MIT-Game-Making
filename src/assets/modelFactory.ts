@@ -1,14 +1,22 @@
 import * as THREE from 'three';
+import { BoneDriver, findNode, hangDownDriver, instantiate, ownMaterials, posIn, type GlbInstance } from './glbModels';
 
 /**
  * Procedural low-poly model factory.
  *
  * Every function returns a plain THREE.Group (plus named handles for animation).
- * To swap in real `.glb` art later, keep the same return shapes and replace a
- * function body with a GLTFLoader clone — gameplay code only depends on the
- * handles (e.g. `wingL`, `nozzle`), not on how the meshes are built.
+ * Characters with a `.glb` in `public/models/` (see MODEL_SPECS in `glbModels.ts`) use the
+ * Tripo model instead: `createX()` tries `glbX()` first and falls back to `proceduralX()`.
+ * Gameplay code only depends on the handles (e.g. `wingL`, `nozzle`): for GLB models these are
+ * invisible proxy groups, and `rig.update(dt)` copies their rotations onto the real skeleton
+ * (or plays embedded animation clips via an AnimationMixer when the file has any).
  * All models face +Z and stand on y = 0.
  */
+
+/** Per-frame hook for GLB models (bone driving / AnimationMixer). Procedural models have none. */
+export interface ModelRig {
+  update(dt: number): void;
+}
 
 // ---------------------------------------------------------------------------
 // Shared caches (geometries/materials are reused across instances and restarts)
@@ -99,6 +107,8 @@ export const PALETTE = {
 // ---------------------------------------------------------------------------
 export interface CaterpillarModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   /** Index 0 is the head; following entries are body segments going backwards. */
   segments: THREE.Object3D[];
   antennae: THREE.Object3D[];
@@ -107,6 +117,10 @@ export interface CaterpillarModel {
 }
 
 export function createCaterpillar(): CaterpillarModel {
+  return glbCaterpillar() ?? proceduralCaterpillar();
+}
+
+function proceduralCaterpillar(): CaterpillarModel {
   const root = new THREE.Group();
   const bodyA = ownMat(PALETTE.catGreen);
   const bodyB = ownMat(PALETTE.catLight);
@@ -162,12 +176,18 @@ export function createCaterpillar(): CaterpillarModel {
 // ---------------------------------------------------------------------------
 export interface CabbageModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   /** Scaled down as the cabbage is eaten. */
   body: THREE.Group;
   stump: THREE.Group;
 }
 
 export function createCabbage(seed: number): CabbageModel {
+  return glbCabbage(seed) ?? proceduralCabbage(seed);
+}
+
+function proceduralCabbage(seed: number): CabbageModel {
   const root = new THREE.Group();
   const body = new THREE.Group();
   const core = mesh(ico(0.42, 1), mat(PALETTE.cabbageInner), 0, 0.42, 0);
@@ -204,6 +224,8 @@ export function createCabbage(seed: number): CabbageModel {
 // ---------------------------------------------------------------------------
 export interface ChickenModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   bodyPivot: THREE.Group;
   head: THREE.Group;
   wingL: THREE.Group;
@@ -219,6 +241,10 @@ export interface ChickenModel {
 }
 
 export function createChicken(): ChickenModel {
+  return glbChicken() ?? proceduralChicken();
+}
+
+function proceduralChicken(): ChickenModel {
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
   root.add(bodyPivot);
@@ -278,7 +304,13 @@ export function createChicken(): ChickenModel {
 
   enableShadows(root);
 
-  // Mind-control aura: translucent purple shell + spinning ground ring (no shadows).
+  const aura = createAura();
+  root.add(aura);
+  return { root, bodyPivot, head, wingL, wingR, legL, legR, beak: beakHold, aura, eyeMat };
+}
+
+/** Mind-control glow: translucent purple shell + spinning ground ring (no shadows). */
+function createAura(): THREE.Group {
   const aura = new THREE.Group();
   const glow = new THREE.MeshBasicMaterial({
     color: 0xb04cff,
@@ -301,8 +333,7 @@ export function createChicken(): ChickenModel {
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.06;
   aura.add(ring);
-  root.add(aura);
-  return { root, bodyPivot, head, wingL, wingR, legL, legR, beak: beakHold, aura, eyeMat };
+  return aura;
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +341,8 @@ export function createChicken(): ChickenModel {
 // ---------------------------------------------------------------------------
 export interface FarmerModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   torso: THREE.Group;
   head: THREE.Group;
   legL: THREE.Group;
@@ -323,6 +356,10 @@ export interface FarmerModel {
 }
 
 export function createFarmer(): FarmerModel {
+  return glbFarmer() ?? proceduralFarmer();
+}
+
+function proceduralFarmer(): FarmerModel {
   const root = new THREE.Group();
   const denim = mat(PALETTE.denim);
   const shirt = mat(0xd8573f);
@@ -361,13 +398,8 @@ export function createFarmer(): FarmerModel {
   head.add(mesh(cyl(0.62, 0.62, 0.06, 10), mat(PALETTE.straw), 0, 0.27, 0));
   head.add(mesh(cyl(0.3, 0.34, 0.3, 8), mat(PALETTE.straw), 0, 0.42, 0));
   head.add(mesh(cyl(0.345, 0.345, 0.08, 8), mat(PALETTE.red), 0, 0.32, 0));
-  const visor = mesh(
-    box(0.56, 0.12, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 2.2, flatShading: true }),
-    0,
-    0.08,
-    0.26,
-  );
+  const visor = createVisor();
+  visor.position.set(0, 0.08, 0.26);
   visor.visible = false;
   head.add(visor);
 
@@ -383,8 +415,27 @@ export function createFarmer(): FarmerModel {
   const armR = mkArm(-1);
   armR.rotation.x = -1.1; // holding wand forward
 
-  const wand = new THREE.Group();
+  const { wand, nozzle } = createSprayWand();
   wand.position.set(0, -0.82, 0);
+  armR.add(wand);
+
+  enableShadows(root);
+  return { root, torso, head, legL, legR, armL, armR, nozzle, visor };
+}
+
+/** Glowing red AI visor (hidden until Boss Mode). */
+function createVisor(): THREE.Mesh {
+  const visor = mesh(
+    box(0.56, 0.12, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xff2020, emissive: 0xff1010, emissiveIntensity: 2.2, flatShading: true }),
+  );
+  visor.visible = false;
+  return visor;
+}
+
+/** Pesticide sprayer wand held in the right hand; `nozzle` marks the mist origin. */
+function createSprayWand(): { wand: THREE.Group; nozzle: THREE.Object3D } {
+  const wand = new THREE.Group();
   wand.add(mesh(cyl(0.035, 0.035, 0.9, 4), mat(0x555555), 0, -0.1, 0.35));
   wand.children[0].rotation.x = Math.PI / 2 - 0.25;
   wand.add(mesh(cone(0.07, 0.14, 5), mat(0x333333), 0, -0.02, 0.82));
@@ -392,10 +443,7 @@ export function createFarmer(): FarmerModel {
   const nozzle = new THREE.Object3D();
   nozzle.position.set(0, -0.02, 0.92);
   wand.add(nozzle);
-  armR.add(wand);
-
-  enableShadows(root);
-  return { root, torso, head, legL, legR, armL, armR, nozzle, visor };
+  return { wand, nozzle };
 }
 
 // ---------------------------------------------------------------------------
@@ -428,6 +476,8 @@ export function createChrysalis(): THREE.Group {
 
 export interface ButterflyModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   wingL: THREE.Group;
   wingR: THREE.Group;
 }
@@ -449,6 +499,10 @@ function wingGeometry(): THREE.BufferGeometry {
 }
 
 export function createButterfly(): ButterflyModel {
+  return glbButterfly() ?? proceduralButterfly();
+}
+
+function proceduralButterfly(): ButterflyModel {
   const root = new THREE.Group();
   const body = mesh(cyl(0.04, 0.05, 0.55, 5), mat(0x3a2b4a), 0, 0, 0);
   body.rotation.x = Math.PI / 2;
@@ -505,6 +559,8 @@ export function createWand(): WandModel {
 // ---------------------------------------------------------------------------
 export interface HumanModel {
   root: THREE.Group;
+  /** Present for GLB models: call once per frame after setting the handles. */
+  rig?: ModelRig;
   torso: THREE.Group;
   head: THREE.Group;
   legL: THREE.Group;
@@ -514,6 +570,10 @@ export interface HumanModel {
 }
 
 export function createHuman(): HumanModel {
+  return glbHuman() ?? proceduralHuman();
+}
+
+function proceduralHuman(): HumanModel {
   const root = new THREE.Group();
   const coat = mat(0xf4f6fa);
   const pants = mat(0x3b4456);
@@ -731,4 +791,294 @@ export function createGrassTuft(): THREE.Group {
     g.add(b);
   }
   return g;
+}
+
+// ===========================================================================
+// GLB (Tripo) characters
+// Each returns null when the file isn't loaded, so the procedural model is used instead.
+// Sizes / facing are normalized in glbModels.ts → MODEL_SPECS.
+// ===========================================================================
+
+/** Invisible stand-in group for a gameplay handle (the real mesh is the skinned GLB). */
+function proxy(parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+
+function bone(inst: GlbInstance, suffix: string): THREE.Object3D | undefined {
+  return findNode(inst.root, suffix);
+}
+
+/** Phase 1 player: GLB body, inchworm wiggle re-created by bending the Tripo spine/head bones. */
+function glbCaterpillar(): CaterpillarModel | null {
+  const inst = instantiate('caterpillar');
+  if (!inst) return null;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(inst.root);
+  root.add(body);
+  const materials = ownMaterials(inst.root);
+
+  // The wiggle code keeps animating these (hidden) handles; rig.update() reads them back.
+  const hidden = new THREE.Group();
+  hidden.visible = false;
+  root.add(hidden);
+  const segments = Array.from({ length: 7 }, () => proxy(hidden));
+  const antennae = [proxy(hidden), proxy(hidden)];
+  const base = (i: number) => (i === 0 ? 0.24 : 0.18 - (i - 1) * 0.012);
+
+  const drive = (suffix: string) => {
+    const b = bone(inst, suffix);
+    return b ? new BoneDriver(b, inst.root) : null;
+  };
+  const head0 = drive('Head_0');
+  const head1 = drive('Head_1');
+  const spine0 = drive('Spine_0');
+  const spine1 = drive('Spine_1');
+
+  const rig: ModelRig = {
+    update(dt) {
+      const h = segments.map((s, i) => s.position.y - base(i));
+      const avg = h.reduce((a, b) => a + b, 0) / h.length;
+      // whole-body bounce / stretch / sway / chomp lunge
+      const sq = segments[3].scale.y;
+      body.position.set(segments[2].position.x * 0.8, Math.max(0, avg) * 0.8, segments[0].position.z);
+      body.scale.set(1 / Math.sqrt(sq), sq, 1 / sq);
+      if (inst.mixer) {
+        inst.mixer.update(dt);
+        return;
+      }
+      // travelling hump along the spine + chomp nod of the head
+      const chomp = segments[0].rotation.x;
+      const sway = (segments[1].position.x - segments[4].position.x) * 2.5;
+      head0?.applyXYZ(chomp * 0.6 + (h[0] - h[2]) * 1.6, -sway, 0);
+      head1?.applyXYZ(chomp * 0.5, 0, 0);
+      spine0?.applyXYZ((h[2] - h[4]) * 2.2, sway, 0);
+      spine1?.applyXYZ((h[4] - h[6]) * 2.2, sway, 0);
+    },
+  };
+  return { root, segments, antennae, materials, rig };
+}
+
+/** Phase 1-2 enemy: GLB body in `bodyPivot`, Mixamo leg/wing/head bones driven by proxies. */
+function glbChicken(): ChickenModel | null {
+  const inst = instantiate('chicken');
+  if (!inst) return null;
+  const root = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  bodyPivot.add(inst.root);
+  root.add(bodyPivot);
+  const bx = inst.box;
+
+  const headBone = bone(inst, 'Head') ?? bone(inst, 'Neck');
+  const hp = headBone ? posIn(inst.root, headBone) : new THREE.Vector3(0, bx.max.y * 0.8, bx.max.z * 0.6);
+  // gameplay writes head.position.z = 0.4 ± bob, so the proxy sits at z 0.4 and a child re-offsets
+  const head = proxy(bodyPivot, 0, hp.y, 0.4);
+  const headFix = proxy(head, hp.x, 0, hp.z - 0.4);
+  const beakHold = proxy(headFix, 0, -0.08, Math.max(0.15, bx.max.z - hp.z));
+
+  const at = (suffix: string, parent: THREE.Object3D, fallback: THREE.Vector3) => {
+    const b = bone(inst, suffix);
+    const p = b ? posIn(inst.root, b) : fallback;
+    return { g: proxy(parent, p.x, p.y, p.z), d: b ? new BoneDriver(b, inst.root) : null };
+  };
+  const wL = at('LeftArm', bodyPivot, new THREE.Vector3(0.44, 0.85, 0));
+  const wR = at('RightArm', bodyPivot, new THREE.Vector3(-0.44, 0.85, 0));
+  const lL = at('LeftUpLeg', root, new THREE.Vector3(0.17, 0.42, 0));
+  const lR = at('RightUpLeg', root, new THREE.Vector3(-0.17, 0.42, 0));
+  const headD = headBone ? new BoneDriver(headBone, inst.root) : null;
+
+  const rig: ModelRig = {
+    update(dt) {
+      if (inst.mixer) {
+        inst.mixer.update(dt);
+        return;
+      }
+      lL.d?.apply(lL.g.rotation);
+      lR.d?.apply(lR.g.rotation);
+      wL.d?.apply(wL.g.rotation, 0.6);
+      wR.d?.apply(wR.g.rotation, 0.6);
+      headD?.apply(head.rotation);
+    },
+  };
+  // The GLB has its own baked eyes; this material only keeps the API (mind-control shows via the aura).
+  const eyeMat = ownMat(PALETTE.black);
+  const aura = createAura();
+  root.add(aura);
+  return { root, bodyPivot, head, wingL: wL.g, wingR: wR.g, legL: lL.g, legR: lR.g, beak: beakHold, aura, eyeMat, rig };
+}
+
+interface HumanoidRig {
+  root: THREE.Group;
+  torso: THREE.Group;
+  head: THREE.Group;
+  legL: THREE.Group;
+  legR: THREE.Group;
+  armL: THREE.Group;
+  armR: THREE.Group;
+  inst: GlbInstance;
+  /** Arm length (shoulder → hand) and head size in game units, for attaching props. */
+  armLen: number;
+  headTop: number;
+  rig: ModelRig;
+}
+
+/**
+ * Shared Mixamo humanoid setup (farmer, and a future human.glb). Proxy layout mirrors the
+ * procedural models: legs on root, arms/head on `torso` whose base height is `torsoY`
+ * (gameplay writes torso.position.y = torsoY + bob, which lifts the whole GLB body).
+ */
+function glbHumanoid(key: 'farmer' | 'human', torsoY: number): HumanoidRig | null {
+  const inst = instantiate(key);
+  if (!inst) return null;
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  body.add(inst.root);
+  root.add(body);
+  const bx = inst.box;
+  const h = bx.max.y;
+
+  const torso = proxy(root, 0, torsoY, 0);
+  const place = (suffix: string, parent: THREE.Object3D, fallback: THREE.Vector3) => {
+    const b = bone(inst, suffix);
+    const p = b ? posIn(inst.root, b) : fallback.clone();
+    if (parent === torso) p.y -= torsoY;
+    return { g: proxy(parent, p.x, p.y, p.z), b };
+  };
+  const legL = place('LeftUpLeg', root, new THREE.Vector3(0.2, h * 0.42, 0));
+  const legR = place('RightUpLeg', root, new THREE.Vector3(-0.2, h * 0.42, 0));
+  const armL = place('LeftArm', torso, new THREE.Vector3(0.5, h * 0.6, 0));
+  const armR = place('RightArm', torso, new THREE.Vector3(-0.5, h * 0.6, 0));
+  const head = place('Head', torso, new THREE.Vector3(0, h * 0.82, 0));
+
+  const handL = bone(inst, 'LeftHand');
+  const handR = bone(inst, 'RightHand');
+  const armLen =
+    armR.b && handR ? posIn(inst.root, handR).distanceTo(posIn(inst.root, armR.b)) : armL.b && handL ? posIn(inst.root, handL).distanceTo(posIn(inst.root, armL.b)) : h * 0.27;
+
+  const legLD = legL.b ? new BoneDriver(legL.b, inst.root) : null;
+  const legRD = legR.b ? new BoneDriver(legR.b, inst.root) : null;
+  // T-pose arms are first swung down to hang at the sides, so rotation.x works like the old models
+  const armLD = armL.b && handL ? hangDownDriver(inst.root, armL.b, handL) : null;
+  const armRD = armR.b && handR ? hangDownDriver(inst.root, armR.b, handR) : null;
+  const spine = bone(inst, 'Spine');
+  const spineD = spine ? new BoneDriver(spine, inst.root) : null;
+  const headD = head.b ? new BoneDriver(head.b, inst.root) : null;
+
+  const rig: ModelRig = {
+    update(dt) {
+      const lift = torso.position.y - torsoY;
+      body.position.y = lift > 0 ? lift : lift * 0.5;
+      if (inst.mixer) {
+        inst.mixer.update(dt);
+        return;
+      }
+      legLD?.apply(legL.g.rotation);
+      legRD?.apply(legR.g.rotation);
+      spineD?.apply(torso.rotation);
+      armLD?.apply(armL.g.rotation);
+      armRD?.apply(armR.g.rotation);
+      headD?.apply(head.g.rotation);
+    },
+  };
+  rig.update(0);
+  const headTop = h - (head.b ? posIn(inst.root, head.b).y : h * 0.82);
+  return { root, torso, head: head.g, legL: legL.g, legR: legR.g, armL: armL.g, armR: armR.g, inst, armLen, headTop, rig };
+}
+
+/** AI Farmer (Phase 1-2) and Boss (Phase 3, scaled by the Boss class). */
+function glbFarmer(): FarmerModel | null {
+  const hr = glbHumanoid('farmer', 1.25);
+  if (!hr) return null;
+  hr.armR.rotation.x = -1.1; // holding the wand forward
+  const { wand, nozzle } = createSprayWand();
+  wand.position.set(0, -hr.armLen, 0);
+  hr.armR.add(wand);
+  enableShadows(wand);
+  const visor = createVisor();
+  const k = Math.max(0.6, hr.headTop / 0.55);
+  visor.scale.set(k * 0.7, k * 0.6, k * 0.6);
+  visor.position.set(0, hr.headTop * 0.22, hr.headTop * 0.45);
+  hr.head.add(visor);
+  const { root, torso, head, legL, legR, armL, armR, rig } = hr;
+  return { root, torso, head, legL, legR, armL, armR, nozzle, visor, rig };
+}
+
+/** Phase 3 player (only if `human` is added to MODEL_SPECS). */
+function glbHuman(): HumanModel | null {
+  const hr = glbHumanoid('human', 0.85);
+  if (!hr) return null;
+  const { root, torso, head, legL, legR, armL, armR, rig } = hr;
+  return { root, torso, head, legL, legR, armL, armR, rig };
+}
+
+/** Cabbage (only if `cabbage` is added to MODEL_SPECS); the eaten stump stays procedural. */
+function glbCabbage(seed: number): CabbageModel | null {
+  const inst = instantiate('cabbage');
+  if (!inst) return null;
+  const proc = proceduralCabbage(seed);
+  proc.body.clear();
+  inst.root.rotation.y = seed;
+  proc.body.add(inst.root);
+  return proc;
+}
+
+/** Butterfly wing halves, baked once from the GLB (split down the body axis so they can flap). */
+let butterflyHalves: { left: THREE.BufferGeometry; right: THREE.BufferGeometry; material: THREE.Material[] } | null = null;
+
+function glbButterfly(): ButterflyModel | null {
+  if (!butterflyHalves) {
+    const inst = instantiate('butterfly');
+    if (!inst) return null;
+    inst.root.updateMatrixWorld(true);
+    const leftIdx: number[] = [];
+    const rightIdx: number[] = [];
+    const merged: THREE.BufferGeometry[] = [];
+    const material: THREE.Material[] = [];
+    inst.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      merged.push(g);
+      const mt = (Array.isArray(m.material) ? m.material[0] : m.material).clone();
+      mt.side = THREE.DoubleSide;
+      material.push(mt);
+    });
+    if (merged.length === 0) return null;
+    // Only the first mesh is split (Tripo exports a single mesh).
+    const g = merged[0];
+    const pos = g.getAttribute('position');
+    const index = g.getIndex();
+    const tri = index ? index.count / 3 : pos.count / 3;
+    const vi = (t: number, k: number) => (index ? index.getX(t * 3 + k) : t * 3 + k);
+    for (let t = 0; t < tri; t++) {
+      const a = vi(t, 0);
+      const b = vi(t, 1);
+      const c = vi(t, 2);
+      const cx = pos.getX(a) + pos.getX(b) + pos.getX(c);
+      (cx >= 0 ? leftIdx : rightIdx).push(a, b, c);
+    }
+    const half = (idx: number[]) => {
+      const h = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) h.setAttribute(name, attr);
+      h.setIndex(idx);
+      h.computeBoundingSphere();
+      return h;
+    };
+    butterflyHalves = { left: half(leftIdx), right: half(rightIdx), material };
+  }
+  const root = new THREE.Group();
+  const mk = (geo: THREE.BufferGeometry) => {
+    const w = new THREE.Group();
+    const m = new THREE.Mesh(geo, butterflyHalves!.material[0]);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    w.add(m);
+    root.add(w);
+    return w;
+  };
+  // +X is the butterfly's left (model faces +Z), matching the procedural wingL
+  return { root, wingL: mk(butterflyHalves.left), wingR: mk(butterflyHalves.right) };
 }

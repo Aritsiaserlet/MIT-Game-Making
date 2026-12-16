@@ -14,8 +14,14 @@ export class Menus {
   private readonly pause: HTMLDivElement;
   private readonly victory: HTMLDivElement;
   private readonly gameover: HTMLDivElement;
+  private readonly parent: HTMLElement;
+  private readonly playBtn: HTMLButtonElement;
+  /** Bound later by the Game (menus exist before the game so the title can show while models load). */
+  private h: MenuHandlers | null = null;
 
-  constructor(parent: HTMLElement, h: MenuHandlers) {
+  constructor(parent: HTMLElement, h?: MenuHandlers) {
+    this.parent = parent;
+    this.h = h ?? null;
     this.title = this.overlay(
       parent,
       'title-screen',
@@ -68,11 +74,30 @@ export class Menus {
         <p class="tagline">Humanity is counting on you — try again!</p>
         <button class="btn primary restart">Play Again</button></div>`,
     );
-    this.title.querySelector('.play')!.addEventListener('click', h.onPlay);
-    this.pause.querySelector('.resume')!.addEventListener('click', h.onResume);
+    this.playBtn = this.title.querySelector<HTMLButtonElement>('.play')!;
+    this.playBtn.addEventListener('click', () => {
+      if (!this.playBtn.disabled) this.h?.onPlay();
+    });
+    this.pause.querySelector('.resume')!.addEventListener('click', () => this.h?.onResume());
     for (const o of [this.pause, this.victory, this.gameover]) {
-      o.querySelector('.restart')!.addEventListener('click', h.onRestart);
+      o.querySelector('.restart')!.addEventListener('click', () => this.h?.onRestart());
     }
+  }
+
+  bind(h: MenuHandlers): void {
+    this.h = h;
+  }
+
+  /** Show a loading message on (and disable) the Play button; `null` restores "Play". */
+  setLoading(text: string | null): void {
+    this.playBtn.disabled = text !== null;
+    this.playBtn.textContent = text ?? 'Play';
+    this.playBtn.classList.toggle('loading', text !== null);
+  }
+
+  /** Re-append overlays so they stack above UI created after them (e.g. the HUD). */
+  bringToFront(): void {
+    for (const o of [this.title, this.pause, this.victory, this.gameover]) this.parent.appendChild(o);
   }
 
   private overlay(parent: HTMLElement, cls: string, html: string): HTMLDivElement {

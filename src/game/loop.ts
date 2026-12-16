@@ -111,7 +111,7 @@ export class Game {
   private readonly tmpV2 = new THREE.Vector3();
   private lastFrame = performance.now();
 
-  constructor(container: HTMLElement, ui: HTMLElement) {
+  constructor(container: HTMLElement, ui: HTMLElement, menus?: Menus) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -162,11 +162,13 @@ export class Game {
     );
     this.hud.setMuted(sfx.muted);
     this.floats = new FloatingText(ui);
-    this.menus = new Menus(ui, {
+    this.menus = menus ?? new Menus(ui);
+    this.menus.bind({
       onPlay: () => this.startRun(),
       onResume: () => this.setPaused(false),
       onRestart: () => this.startRun(),
     });
+    this.menus.bringToFront();
     this.menus.showTitle();
 
     window.addEventListener('resize', () => this.onResize());
