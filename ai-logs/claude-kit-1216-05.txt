@@ -1,0 +1,164 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 5: แก้ทิศผีเสื้อ, เพิ่มอนิเมชันผีเสื้อกินผัก และปรับสมดุลสู้ไก่เฟส 2                     
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  แก้โมเดลผีเสื้อหันกลับด้าน เพิ่มอนิเมชันตอนผีเสื้อกินกะหล่ำปลี และปรับความตึงเครียดของการสู้ไก่ใน    
+  Phase 2 (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                                 
+                                                                                
+  สิ่งที่ต้องแก้และเพิ่ม                                                                
+                                                                                
+  1. แก้ทิศโมเดลผีเสื้อ (butterfly.glb) กลับด้าน                                       
+     - ตอนนี้หัวผีเสื้อหันไปอยู่ด้านหลัง (ตรงตูด) ให้ตรวจค่าหมุนแกน Y ของ butterfly.glb ใน     
+  src/assets/modelFactory.ts (หรือจุดที่ตั้งค่า orientation) แล้วหมุนเพิ่ม 180 องศา        
+  (Math.PI) ให้หัวผีเสื้อหันไปข้างหน้าตามทิศที่บินจริงๆ                                      
+  2. เพิ่มอนิเมชันตอนผีเสื้อกินกะหล่ำปลี (Phase 2)                                        
+     - ตอนผีเสื้อกดกินกะหล่ำปลี (ก่อนสุ่มกาชา เกลือ/อาวุธ) ให้มีอนิเมชันชัดๆ ด้วยโค้ด Three.js:   
+  ผีเสื้อโฉบก้มหัวลงไปจิก/ดูดกะหล่ำปลี + กระพือปีก/เอียงตัวรัวๆ + เด้งขึ้นลงเบาๆ                 
+  พร้อมเศษใบไม้และละอองเกสรกระจาย                                                 
+  3. ปรับสมดุลการสู้ไก่ในร่างผีเสื้อ (Phase 2)                                           
+     - ไก่ตีเราทีเดียวตาย (One-Shot): ใน Phase 2 (ร่างผีเสื้อ) ถ้าไก่คลั่งชนหรือจิกโดนเรา     
+  ให้แพ้ทันที (Game Over) พร้อมเสียงและเอฟเฟกต์ชัดๆ (ให้ระบุเหตุผลในหน้า Game Over ด้วย เช่น  
+  โดนไก่คลั่งจัดการในร่างผีเสื้อ)                                                       
+     - เราต้องตีไก่หลายครั้งถึงจะปลดปล่อยได้:                                           
+       - เปลี่ยนจากตีทีเดียวหาย เป็นต้องตีไก่คลั่งตัวละ 3 ครั้ง (เก็บค่าจำนวนฮิตไว้ใน             
+  src/game/config.ts เผื่อปรับง่าย)                                                 
+       - แสดงหลอดเลือดหรือจุดฮิต (เช่น 3 ขีด) เล็กๆ เหนือหัวไก่คลั่ง                        
+  เพื่อให้ผู้เล่นเห็นชัดว่าตีไปแล้วกี่ที                                                      
+       - ทุกครั้งที่ตีไก่โดน ให้มี hitstop + จอสั่น + ไก่กระเด็นถอยหลังและชะงัก ~0.5 วิ         
+  (knockback & brief stagger) เพื่อให้ผู้เล่นมีจังหวะถอยหลบ ไม่โดนไก่สวนตายทันที            
+       - ปรับให้อาวุธที่ได้จากกาชากะหล่ำปลีใช้ตีได้ 3 ครั้ง (หรือพอดีสำหรับปลดปล่อยไก่ 1 ตัว)      
+  เพื่อไม่ให้ต้องกลับไปสุ่มกาชาบ่อยเกินไป                                                 
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามทำให้ Phase 1 (หนอนกินผัก/QTE) และ Phase 3 (คนดวลหมัด AI ชาวนา) พัง           
+  - ห้ามลบหรือย้ายไฟล์ .glb ใน public/models/                                       
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error                       
+  2. สรุปค่าที่แก้ (มุมหมุนผีเสื้อ, จำนวนฮิตไก่, จำนวนครั้งที่ใช้อาวุธได้) สั้นๆ                     
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1216-05.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Searched for 1 pattern, read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● Butterfly orientation lives in src/assets/glbModels.ts (yaw: 0); the
+  wing-split in modelFactory works off the baked yaw so a 180° flip stays
+  consistent. Now reading the Phase 2 logic.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● I've got the full plan: flip the orientation in glbModels.ts, add a feeding
+  animation and particles to the butterfly, and rebalance the chicken's HP,
+  knockback and weapon charges. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the edits. Config:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now Chicken: HP, knockback + stagger.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the Game loop: hit logic, one-shot KO, HP pips, eat FX.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Now the butterfly feeding animation:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● CSS for the HP pips:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● WorldLabel.show forces display:block inline, so flex won't apply — switching
+  pips to inline-block. Also checking help text that describes Phase 2.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● All three items are in. npx tsc --noEmit and npm run build both pass with 0
+  errors. I haven't playtested it in the browser, so it's worth one Phase 2 run
+  before committing.
+
+  What changed (summary of values)
+
+  ┌───────────┬────────┬───────────────────────────┬─────────────────────────┐
+  │   Item    │ Before │           After           │          Where          │
+  ├───────────┼────────┼───────────────────────────┼─────────────────────────┤
+  │           │        │                           │ src/assets/glbModels.ts │
+  │ Butterfly │ yaw: 0 │ yaw: Math.PI (+180°)      │  (the facing setting    │
+  │  facing   │        │                           │ lives here, not in      │
+  │           │        │                           │ modelFactory.ts)        │
+  ├───────────┼────────┼───────────────────────────┼─────────────────────────┤
+  │ Hits to   │        │ 3 (butterfly.chickenHitsT │                         │
+  │ free a    │ 1      │ oCure)                    │ src/game/config.ts      │
+  │ chicken   │        │                           │                         │
+  ├───────────┼────────┼───────────────────────────┼─────────────────────────┤
+  │           │        │ 3                         │                         │
+  │ Uses per  │ 1      │ (gacha.chargesPerWeapon). │ src/game/config.ts      │
+  │ weapon    │        │  Max stack raised 3 → 6,  │                         │
+  │           │        │ so you can hold 2 weapons │                         │
+  ├───────────┼────────┼───────────────────────────┼─────────────────────────┤
+  │ Chicken   │ lost 1 │ instant Game Over (butter │                         │
+  │ hits      │  heart │ fly.chickenOneShot: true) │ config.ts + loop.ts     │
+  │ butterfly │        │                           │                         │
+  ├───────────┼────────┼───────────────────────────┼─────────────────────────┤
+  │ Knockback │        │ hitKnockback: 16 (about   │                         │
+  │  /        │ —      │ 1.8 units), hitStagger:   │ config.ts               │
+  │ stagger   │        │ 0.5 s, hitStop: 0.07 s,   │                         │
+  │           │        │ hitShake: 0.13            │                         │
+  └───────────┴────────┴───────────────────────────┴─────────────────────────┘
+
+  1. Butterfly direction: The left/right wing split in modelFactory is
+  calculated after the yaw is applied, so the wing flapping still works
+  correctly after the 180° turn.
+
+  2. Butterfly eating animation: On each bite the butterfly swoops toward the
+  cabbage, turns its head to face it, dives and pecks nose-down, and squashes a
+  little. While eating, its wings flutter faster and spread wider, its body
+  rocks side to side, and it bobs quickly. Only the model moves; the collision
+  position stays put. Leaf shreds in two shades of green fly off, pollen puffs
+  float up, and a small green ring flashes. The camera shakes lightly on each
+  bite, and finishing a cabbage gives a bigger burst.
+
+  3. Phase 2 balance:
+  - Getting hit: A chicken hit causes hitstop, slow-motion, heavy screen shake,
+    a red flash and a "K.O.!" popup. The Game Over screen says
+    "โดนไก่คลั่งจัดการในร่างผีเสื้อ!…" (new lose reason chickenKO). The farmer's
+    pesticide still takes hearts as before.
+  - Hitting a chicken: Each hit gives hitstop, screen shake and sparks/feathers,
+    a "HIT! N more" popup, and knocks the chicken back for a 0.5 s stagger.
+    After the stagger it pauses for its usual alert time (0.45 s) and then
+    chases you again.
+  - HP pips: Pink pips above each chicken's head show its remaining hits and
+    flash white when hit. The click prompt changes to "Click to HIT! (N left)"
+    until the final hit, which shows "CURE!".
+  - Help text: I updated the help menu and the objective text to mention 3 hits
+    and one-shot. The menu line has the number 3 written in, so if you change
+    chickenHitsToCure, edit src/ui/menus.ts:37 as well.
+
+  Phase 1 / 3: Nothing in them was changed. The only shared changes are in
+  chicken stun()/knockOver(), which now also clear the new stagger state. No
+  .glb files were moved or deleted.
+
+  ---
+
+  ⚠️ Before you commit and push, run:
+  /export ai-logs/claude-kit-1216-05.txt
+  After that, tell me to commit and push and I'll write a detailed commit
+  message with bullets like Session 1.
+
+✻ Baked for 4m 21s · done 2:41 PM
+
+※ recap: Session 5 is done: the butterfly now faces forward, eating has its own animation, and Phase 2 is rebalanced (chickens KO you in one hit and take 3 hits to free). The build passes but hasn't been playtested. Next, run /export ai-logs/claude-kit-1216-05.txt, then ask me to commit and push.

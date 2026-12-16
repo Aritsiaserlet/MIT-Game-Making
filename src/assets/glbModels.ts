@@ -47,21 +47,24 @@ export const MODEL_SPECS: Partial<Record<ModelKey, ModelSpec>> = {
    *  (old model ~0.5 tall) to stay shorter than the cabbages it hides behind (~0.95). */
   caterpillar: { file: 'caterpillar.glb', fit: 'height', size: 0.85, face: 'headBone' },
   /** Phase 2 player. Old model: ~1.5 wingspan (then ×CONFIG.butterfly.scale). The file is an upright
-   *  "picture" (wings in XY), so preRotation lays it flat with the head pointing +Z. */
+   *  "picture" (wings in XY), so preRotation lays it flat; yaw = π turns the head to +Z. */
   butterfly: {
     file: 'butterfly.glb',
     fit: 'width',
     size: 1.5,
     face: 'none',
     preRotation: [-Math.PI / 2, 0, 0],
-    yaw: 0,
+    // the file's head ends up at -Z after preRotation -> spin 180° so it faces the flight direction (+Z)
+    yaw: Math.PI,
     anchor: 'center',
   },
   /** Phase 1-2 enemy. Old model: ~1.55 tall. */
   chicken: { file: 'chicken.glb', fit: 'height', size: 1.55, face: 'humanoid' },
   /** Phase 1-2 AI Farmer + Phase 3 boss (boss multiplies by CONFIG.boss.scale). Old model: ~3.0 tall. */
   farmer: { file: 'farmer.glb', fit: 'height', size: 3.0, face: 'humanoid' },
-  // human:   { file: 'human.glb',   fit: 'height', size: 2.0, face: 'humanoid' },
+  /** Phase 3 player (scientist, restored human form). Same Mixamo rig as the farmer; old model ~2.05 tall.
+   *  The file has no animation clips, so the procedural walk / guard / punch / cheer is driven on its bones. */
+  human: { file: 'Player.glb', fit: 'height', size: 2.05, face: 'humanoid' },
   // cabbage: { file: 'cabbage.glb', fit: 'height', size: 0.95, face: 'none' },
 };
 

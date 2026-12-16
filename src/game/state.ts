@@ -20,12 +20,13 @@ export const STAGE_NAME: Record<Stage, string> = {
   3: 'Phase 3: Human Boss Fight',
 };
 
-export type LoseReason = 'eaten' | 'sprayed' | 'pecked' | 'boss';
+export type LoseReason = 'eaten' | 'sprayed' | 'pecked' | 'chickenKO' | 'boss';
 
 export const LOSE_TEXT: Record<LoseReason, string> = {
   eaten: 'A mind-controlled chicken gobbled you up!',
   sprayed: 'The AI Farmer’s pesticide got you.',
   pecked: 'The mind-controlled chickens pecked you out of the sky.',
+  chickenKO: 'โดนไก่คลั่งจัดการในร่างผีเสื้อ! A mind-controlled chicken took you down in ONE hit — butterflies are fragile, keep your distance and strike first!',
   boss: 'The AI Farmer overpowered you. Humanity needs you — try again!',
 };
 
