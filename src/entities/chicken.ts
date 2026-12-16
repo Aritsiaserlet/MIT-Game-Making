@@ -45,6 +45,13 @@ export class Chicken {
   private hop = 0;
   /** Purified by the butterfly's weapon: friendly forever, never attacks. */
   cured = false;
+  /** Phase 2: weapon hits left before this chicken is freed. */
+  hp: number = CONFIG.butterfly.chickenHitsToCure;
+  /** Short stagger after a weapon hit (0 = normal stun timing) + knockback slide. */
+  private staggerDur = 0;
+  private slide: P2 = { x: 0, z: 0 };
+  /** 0..1 recoil pulse after a weapon hit (body leans back, flashes). */
+  private recoil = 0;
   /** Inactive chickens are hidden and skipped (Phase 2 reinforcements). */
   active = true;
 
@@ -74,6 +81,10 @@ export class Chicken {
     this.timer = 0;
     this.sightLost = 0;
     this.cured = false;
+    this.hp = CONFIG.butterfly.chickenHitsToCure;
+    this.staggerDur = 0;
+    this.slide = { x: 0, z: 0 };
+    this.recoil = 0;
     this.flipDur = 0;
     this.flip = 0;
     this.flipSlide = { x: 0, z: 0 };
@@ -93,9 +104,37 @@ export class Chicken {
     this.model.root.visible = on;
   }
 
+  /**
+   * Phase 2 weapon hit: lose 1 hp. If hp remains, the chicken is knocked back away from
+   * `from` and staggers briefly (gives the butterfly time to back off). Returns true when freed.
+   */
+  takeHit(from: P2): boolean {
+    if (!this.hostile) return false;
+    this.hp = Math.max(0, this.hp - 1);
+    if (this.hp <= 0) {
+      this.cure();
+      return true;
+    }
+    const B = CONFIG.butterfly;
+    const dx = this.pos.x - from.x;
+    const dz = this.pos.z - from.z;
+    const l = Math.hypot(dx, dz) || 1;
+    this.flipDur = 0;
+    this.flip = 0;
+    this.setState('stunned');
+    this.staggerDur = B.hitStagger;
+    this.slide = { x: (dx / l) * B.hitKnockback, z: (dz / l) * B.hitKnockback };
+    this.recoil = 1;
+    // face the attacker while being shoved back
+    this.yaw = Math.atan2(-dx, -dz);
+    return false;
+  }
+
   /** Purify: drop the aura, stop hunting, wander happily. */
   cure(): void {
     this.cured = true;
+    this.hp = 0;
+    this.staggerDur = 0;
     this.flipDur = 0;
     this.flip = 0;
     this.setMindControl(false);
@@ -141,6 +180,7 @@ export class Chicken {
     if (this.cured) target = NO_TARGET;
     this.auraT += dt;
     if (this.joy > 0) this.joy = Math.max(0, this.joy - dt);
+    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 3);
     if (this.model.aura.visible) {
       const k = 1 + Math.sin(this.auraT * 5) * 0.06;
       this.model.aura.scale.set(k, k, k);
@@ -206,6 +246,17 @@ export class Chicken {
       case 'stunned':
         if (this.flipDur > 0) {
           this.updateFlip(dt, cabbages);
+        } else if (this.staggerDur > 0) {
+          this.updateStagger(dt, cabbages);
+          if (this.timer > this.staggerDur) {
+            // shake it off and come straight back for the butterfly
+            this.staggerDur = 0;
+            this.model.head.rotation.set(0, 0, 0);
+            this.model.bodyPivot.rotation.set(0, 0, 0);
+            if (this.canSee(target, cabbages, true)) event = this.spot(target);
+            else this.returnToRoute();
+          }
+          break;
         } else {
           this.model.head.rotation.z = Math.sin(this.timer * 8) * 0.4;
           this.model.bodyPivot.rotation.z = Math.sin(this.timer * 8) * 0.1;
@@ -230,6 +281,7 @@ export class Chicken {
   /** Called when the player escapes the struggle. */
   stun(): void {
     this.flipDur = 0;
+    this.staggerDur = 0;
     this.flip = 0;
     this.setState('stunned');
   }
@@ -237,10 +289,36 @@ export class Chicken {
   /** Breakout gag: thrown onto its back, feet in the air for `downTime` s, then gets up. */
   knockOver(downTime = 2): void {
     this.setState('stunned');
+    this.staggerDur = 0;
     this.flipDur = downTime + 0.45;
     this.flip = 0;
     // slide backwards (away from where the caterpillar was flung)
     this.flipSlide = { x: -Math.sin(this.yaw) * 3, z: -Math.cos(this.yaw) * 3 };
+  }
+
+  /** Knocked back by a weapon hit: slide away, body jolts, wings flail. */
+  private updateStagger(dt: number, cabbages: readonly Cabbage[]): void {
+    this.pos.x += this.slide.x * dt;
+    this.pos.z += this.slide.z * dt;
+    const decay = Math.exp(-9 * dt);
+    this.slide.x *= decay;
+    this.slide.z *= decay;
+    for (const c of cabbages) if (c.radius > 0) pushOutOfCircle(this.pos, CONFIG.chicken.radius, c.pos, c.radius);
+    const lim = CONFIG.world.halfSize - 0.6;
+    this.pos.x = Math.max(-lim, Math.min(lim, this.pos.x));
+    this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));
+    const m = this.model;
+    const t = this.timer;
+    m.bodyPivot.rotation.x = -0.45 * this.recoil;
+    m.head.rotation.x = -0.6 * this.recoil;
+    m.head.rotation.z = Math.sin(t * 30) * 0.3 * (1 - t / Math.max(0.01, this.staggerDur));
+    m.wingL.rotation.z = Math.sin(t * 40) * 0.9;
+    m.wingR.rotation.z = -Math.sin(t * 40) * 0.9;
+  }
+
+  /** 0..1 flash amount right after a weapon hit (for the Game's HP pips etc.). */
+  get hitFlash(): number {
+    return this.recoil;
   }
 
   private updateFlip(dt: number, cabbages: readonly Cabbage[]): void {

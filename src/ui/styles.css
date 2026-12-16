@@ -967,3 +967,29 @@ kbd {
   cursor: progress;
   filter: saturate(0.6);
 }
+
+/* Phase 2: hit points left on a mind-controlled chicken */
+.hp-pips {
+  white-space: nowrap;
+  line-height: 0;
+  padding: 3px 4px;
+  border-radius: 6px;
+  background: rgba(30, 10, 40, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  pointer-events: none;
+}
+.hp-pips i {
+  display: inline-block;
+  margin: 0 1.5px;
+  width: 14px;
+  height: 7px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.hp-pips i.on {
+  background: linear-gradient(#ff7ad9, #b04cff);
+  box-shadow: 0 0 4px rgba(255, 61, 240, 0.8);
+}
+.hp-pips.flash {
+  background: rgba(255, 255, 255, 0.85);
+}

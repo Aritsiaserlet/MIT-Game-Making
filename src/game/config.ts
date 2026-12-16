@@ -203,6 +203,18 @@ export const CONFIG = {
     /** Reach (from chicken centre) at which a weapon click cures it. */
     cureRange: 2.0,
     cureCooldown: 0.4,
+    /** ▶ Weapon hits needed to free ONE mind-controlled chicken (shown as pips over its head). */
+    chickenHitsToCure: 3,
+    /** Hitstop / camera shake on a weapon hit that doesn't finish the chicken yet. */
+    hitStop: 0.07,
+    hitShake: 0.13,
+    /** Knockback speed (units/s, decays fast) and stagger time after each weapon hit. */
+    hitKnockback: 16,
+    hitStagger: 0.5,
+    /** A chicken peck/charge in butterfly form is an instant Game Over (one-shot). */
+    chickenOneShot: true,
+    /** Feeding animation length (s) after each chomp on a cabbage. */
+    feedTime: 0.5,
   },
 
   /** Phase 2 gacha roll when a cabbage is finished. */
@@ -210,9 +222,9 @@ export const CONFIG = {
     saltChance: 0.55,
     /** After this many salts in a row the next roll is a guaranteed weapon. */
     pityAfterSalts: 2,
-    /** Cure charges per weapon (stacks up to maxCharges). */
-    chargesPerWeapon: 1,
-    maxCharges: 3,
+    /** ▶ Weapon hits per crafted weapon (= butterfly.chickenHitsToCure, enough for one chicken). Stacks up to maxCharges. */
+    chargesPerWeapon: 3,
+    maxCharges: 6,
     saltScore: 15,
     weaponScore: 60,
     rollTime: 0.55,

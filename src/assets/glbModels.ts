@@ -47,14 +47,15 @@ export const MODEL_SPECS: Partial<Record<ModelKey, ModelSpec>> = {
    *  (old model ~0.5 tall) to stay shorter than the cabbages it hides behind (~0.95). */
   caterpillar: { file: 'caterpillar.glb', fit: 'height', size: 0.85, face: 'headBone' },
   /** Phase 2 player. Old model: ~1.5 wingspan (then ×CONFIG.butterfly.scale). The file is an upright
-   *  "picture" (wings in XY), so preRotation lays it flat with the head pointing +Z. */
+   *  "picture" (wings in XY), so preRotation lays it flat; yaw = π turns the head to +Z. */
   butterfly: {
     file: 'butterfly.glb',
     fit: 'width',
     size: 1.5,
     face: 'none',
     preRotation: [-Math.PI / 2, 0, 0],
-    yaw: 0,
+    // the file's head ends up at -Z after preRotation -> spin 180° so it faces the flight direction (+Z)
+    yaw: Math.PI,
     anchor: 'center',
   },
   /** Phase 1-2 enemy. Old model: ~1.55 tall. */

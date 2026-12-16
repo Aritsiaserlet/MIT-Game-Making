@@ -34,7 +34,7 @@ export class Menus {
         Eat to evolve into a butterfly, cure the chickens, then become human again and punch the AI out!</p>
         <ol class="phases">
           <li><b>Caterpillar</b> — sneak &amp; eat cabbages</li>
-          <li><b>Butterfly</b> — find weapons, cure chickens</li>
+          <li><b>Butterfly</b> — find weapons, hit each chicken 3× to cure it (one peck = K.O.!)</li>
           <li><b>Human</b> — fistfight the AI Farmer</li>
         </ol>
         <ul class="controls">

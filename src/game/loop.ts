@@ -64,6 +64,8 @@ export class Game {
   private readonly chrysalis = createChrysalis();
 
   private readonly chickenLabels: WorldLabel[] = [];
+  /** Phase 2: HP pips over each mind-controlled chicken (hits left before it's freed). */
+  private readonly chickenHpLabels: WorldLabel[] = [];
   private readonly farmerLabel: WorldLabel;
   private readonly actionLabel: WorldLabel;
 
@@ -142,6 +144,7 @@ export class Game {
       this.chickens.push(ch);
       this.scene.add(ch.object);
       this.chickenLabels.push(new WorldLabel(ui, 'alert-label', '!'));
+      this.chickenHpLabels.push(new WorldLabel(ui, 'hp-pips', ''));
     }
     this.chickens.forEach((c, i) => c.setActive(i < this.baseChickens));
     this.farmer = new Farmer(CONFIG.farmer.route);
@@ -446,7 +449,7 @@ export class Game {
         return 'Eat cabbages to evolve — hide behind them to stay safe!';
       case 2:
         return this.run.weaponCharges > 0
-          ? 'Weapon ready! Click near a glowing chicken to cure it.'
+          ? `Weapon ready! Hit a chicken ${CONFIG.butterfly.chickenHitsToCure}× to cure it — one peck and you’re out!`
           : 'Eat cabbages — SALT or WEAPON? Get a weapon to cure the chickens!';
       case 3:
         return this.boss.vulnerable ? 'He’s dazed — PUNCH HIM NOW!' : 'Dodge the red warnings, then punch the AI Farmer!';
@@ -782,7 +785,7 @@ export class Game {
     this.targetCabbage = this.gacha ? null : this.nearestCabbage(this.fly.pos, B.radius, B.eatRange);
 
     if (this.input.consumeClicks() > 0) {
-      if (this.cureTarget && this.cureCd <= 0) this.cureChicken(this.cureTarget);
+      if (this.cureTarget && this.cureCd <= 0) this.hitChicken(this.cureTarget);
       else if (this.targetCabbage && this.biteCd <= 0) this.chompButterfly(this.targetCabbage);
       else if (this.run.weaponCharges > 0 && this.cureCd <= 0) {
         this.fly.strike();
@@ -834,12 +837,32 @@ export class Game {
     const C = CONFIG.cabbage;
     this.biteCd = 0.12;
     const finished = c.bite(CONFIG.butterfly.bitesPerChomp);
-    this.fly.doChomp();
+    this.fly.doChomp(c.pos);
     sfx.crunch(this.bumpCombo());
     this.run.score += C.scorePerBite;
+    this.addShake(0.035);
     const at = this.tmpV.set(c.pos.x, 0.5 * c.scale + 0.3, c.pos.z);
+    // torn leaf shreds flying off the cabbage
     this.particles.burst(at, { count: 8, color: 0x8fd35a, speed: 1.8, up: 2.6, size: 0.07, life: 0.55 });
+    this.particles.burst(at, { count: 6, color: 0xc9ef8a, speed: 2.4, up: 2.0, size: 0.09, life: 0.7, gravity: 6, drag: 1.5 });
+    this.particles.burst(at, { count: 4, color: 0x5fa83a, speed: 1.4, up: 3.2, size: 0.06, life: 0.6 });
+    // pollen puff shaken off the butterfly's wings while it feeds
+    const fo = this.fly.object.position;
+    this.particles.burst(this.tmpV2.set(fo.x, fo.y + 0.1, fo.z), {
+      count: 10,
+      color: Math.random() < 0.5 ? 0xffd54a : 0xfff2a8,
+      speed: 1.1,
+      up: 0.7,
+      size: 0.04,
+      life: 1.1,
+      gravity: -0.6,
+      drag: 2.2,
+      translucent: true,
+    });
+    this.effects.wave(this.tmpV2.set(c.pos.x, 0.55 * c.scale + 0.35, c.pos.z), { color: 0xd6f59a, from: 0.15, to: 0.9, life: 0.2, billboard: true, disc: true, opacity: 0.5 });
     if (finished) {
+      this.particles.burst(at, { count: 18, color: 0x8fd35a, speed: 3.2, up: 3.4, size: 0.08, life: 0.8, gravity: 7 });
+      this.particles.burst(at, { count: 12, color: 0xffe680, speed: 1.6, up: 1.8, size: 0.05, life: 1.2, gravity: -0.4, drag: 2, translucent: true });
       this.run.cabbagesEaten++;
       sfx.gulp();
       this.gacha = { t: 0, blips: 0 };
@@ -899,11 +922,34 @@ export class Game {
     this.applyStageUi();
   }
 
+  /** Weapon strike on a mind-controlled chicken: knockback + stagger until its last hit point, then cure. */
+  private hitChicken(ch: Chicken): void {
+    const B = CONFIG.butterfly;
+    this.cureCd = B.cureCooldown;
+    this.fly.strike();
+    this.run.weaponCharges--;
+    if (ch.takeHit(this.fly.pos)) {
+      this.cureChicken(ch);
+      return;
+    }
+    this.run.score += 20;
+    sfx.punch(false);
+    sfx.zap();
+    this.hitStop(B.hitStop);
+    this.addShake(B.hitShake);
+    const at = this.tmpV.set(ch.pos.x, 0.9, ch.pos.z);
+    this.particles.burst(at, { count: 10, color: 0xffffff, speed: 3.5, up: 2.5, size: 0.06, life: 0.45, gravity: 5 });
+    this.particles.burst(at, { count: 8, color: 0xb04cff, speed: 4, up: 2, size: 0.07, life: 0.5, gravity: 5 });
+    this.particles.burst(at, { count: 5, color: 0xf6efe2, speed: 2.2, up: 2.6, size: 0.08, life: 0.8, gravity: 3, drag: 1.5 }); // feathers
+    this.effects.wave(at, { color: 0x9ff7ff, from: 0.1, to: 1.3, life: 0.2, billboard: true, disc: true, opacity: 0.7 });
+    const left = ch.hp;
+    this.floats.spawn(this.tmpV.set(ch.pos.x, 2.1, ch.pos.z), `HIT! ${left} more`, 'dmg', 0.9, 1.1);
+    if (this.run.weaponCharges <= 0) this.hud.showToast('Out of weapon charges — eat cabbages for a new one!', 1.6);
+    this.applyStageUi();
+  }
+
   private cureChicken(ch: Chicken): void {
     this.cureCd = CONFIG.butterfly.cureCooldown;
-    this.fly.strike();
-    ch.cure();
-    this.run.weaponCharges--;
     this.run.chickensCured++;
     this.run.score += CONFIG.run.scorePerCure;
     sfx.cure();
@@ -1039,7 +1085,8 @@ export class Game {
       else if (ev === 'grab') {
         if (stage === 1 && (this.phase === 'playing' || this.phase === 'eating')) this.startGrab(ch);
         else if (stage === 2 && this.phase === 'playing') {
-          this.damagePlayer('pecked', ch.pos);
+          if (CONFIG.butterfly.chickenOneShot) this.oneShotButterfly(ch);
+          else this.damagePlayer('pecked', ch.pos);
           ch.stun();
         } else ch.stun();
       }
@@ -1096,6 +1143,30 @@ export class Game {
     this.floats.spawn(this.tmpV2.set(b.pos.x, y, b.pos.z), '-1 ♥', 'dmg');
     this.syncHud();
     if (this.run.hearts <= 0) this.die(reason);
+  }
+
+  /** Phase 2: a chicken peck/charge instantly KOs the fragile butterfly. */
+  private oneShotButterfly(ch: Chicken): void {
+    const b = this.fly;
+    if (b.invuln > 0) return;
+    this.run.hearts = 0;
+    b.knockback(b.pos.x - ch.pos.x, b.pos.z - ch.pos.z, CONFIG.hearts.knockback * 1.6);
+    this.hitStop(0.16);
+    this.addShake(0.35);
+    this.slowMo(0.6, 0.35);
+    this.hud.flashDamage();
+    this.hud.flashScreen('radial-gradient(circle, rgba(255,60,40,0.15), rgba(160,0,0,0.6))');
+    sfx.heartLost();
+    sfx.punch(true);
+    sfx.cluck();
+    const at = this.tmpV2.set(b.pos.x, CONFIG.butterfly.hoverHeight, b.pos.z);
+    for (const color of [0xff3b2b, 0xffd54a, 0xf7a440, 0xffffff]) {
+      this.particles.burst(at, { count: 10, color, speed: 4.5, up: 3, size: 0.08, life: 0.8, gravity: 5, drag: 1 });
+    }
+    this.effects.wave(at, { color: 0xff3b2b, from: 0.2, to: 2.4, life: 0.35, billboard: true });
+    this.floats.spawn(this.tmpV2.set(b.pos.x, 2.3, b.pos.z), 'K.O.!', 'crit', 1.4, 1.6);
+    this.syncHud();
+    this.die('chickenKO');
   }
 
   private updateStealthHud(): void {
@@ -1162,7 +1233,7 @@ export class Game {
     if (this.run.stage === 1 && reason === 'sprayed') this.cat.held = true; // freeze pose for the curl-up
     if (this.run.stage === 2) this.fly.scripted = true;
     if (this.run.stage === 3) this.human.fallDown();
-    this.hud.showToast(reason === 'sprayed' ? 'Pesticide!' : 'Out of hearts!', 1.2);
+    this.hud.showToast(reason === 'sprayed' ? 'Pesticide!' : reason === 'chickenKO' ? 'One-shot by a chicken!' : 'Out of hearts!', 1.2);
     this.syncHud();
   }
 
@@ -1579,6 +1650,16 @@ export class Game {
     const v = this.tmpV;
     this.chickens.forEach((ch, i) => {
       const l = this.chickenLabels[i];
+      const pl = this.chickenHpLabels[i];
+      const showPips = this.run.stage === 2 && ch.hostile;
+      if (showPips) {
+        const max = CONFIG.butterfly.chickenHitsToCure;
+        let html = '';
+        for (let k = 0; k < max; k++) html += `<i class="${k < ch.hp ? 'on' : ''}"></i>`;
+        pl.setHtml(html);
+        pl.el.classList.toggle('flash', ch.hitFlash > 0.5);
+        pl.show(v.set(ch.pos.x, 1.8, ch.pos.z), this.camera, w, h);
+      } else pl.hide();
       if (!ch.active) {
         l.hide();
         return;
@@ -1599,7 +1680,7 @@ export class Game {
         l.hide();
         return;
       }
-      l.show(v.set(ch.pos.x, 1.9 + (ch.cured ? Math.sin(this.time * 3 + i) * 0.15 : 0), ch.pos.z), this.camera, w, h);
+      l.show(v.set(ch.pos.x, (showPips ? 2.15 : 1.9) + (ch.cured ? Math.sin(this.time * 3 + i) * 0.15 : 0), ch.pos.z), this.camera, w, h);
     });
     const f = this.farmer;
     if (this.run.stage < 3 && (f.state === 'pursue' || f.state === 'windup' || f.state === 'spray')) {
@@ -1618,7 +1699,7 @@ export class Game {
       L.setHtml('Click to eat!');
       L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 2 && this.cureTarget) {
-      L.setHtml('✨ Click to CURE!');
+      L.setHtml(this.cureTarget.hp > 1 ? `✨ Click to HIT! <span style="opacity:.6">(${this.cureTarget.hp} left)</span>` : '✨ Click to CURE!');
       L.show(v.set(this.cureTarget.pos.x, 2.4, this.cureTarget.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 2 && c) {
       L.setHtml('Click to eat! <span style="opacity:.6">🧂 or ✨?</span>');
@@ -1631,6 +1712,7 @@ export class Game {
 
   private hideLabels(): void {
     for (const l of this.chickenLabels) l.hide();
+    for (const l of this.chickenHpLabels) l.hide();
     this.farmerLabel.hide();
     this.actionLabel.hide();
   }
