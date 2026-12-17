@@ -50,6 +50,25 @@ export class Particles {
     return m;
   }
 
+  /**
+   * Session 13: create the given (color, translucent) materials and `count` pooled meshes up front, and
+   * show one mesh per material so the caller's `renderer.compile()` builds their shaders at startup.
+   * Returns the meshes it made visible (hide them again after compiling).
+   */
+  prewarm(materials: readonly [number, boolean][], count: number, at: THREE.Vector3): THREE.Object3D[] {
+    while (this.pool.length < count) this.pool.push(this.make());
+    const shown: THREE.Object3D[] = [];
+    materials.forEach(([color, translucent], i) => {
+      const p = this.pool[i % this.pool.length];
+      p.mesh.material = this.material(color, translucent);
+      p.mesh.position.copy(at);
+      p.mesh.scale.setScalar(0.001);
+      p.mesh.visible = true;
+      shown.push(p.mesh);
+    });
+    return shown;
+  }
+
   burst(at: THREE.Vector3, o: BurstOptions): void {
     for (let i = 0; i < o.count; i++) {
       const p = this.pool.pop() ?? this.make();
@@ -79,6 +98,7 @@ export class Particles {
   private make(): Particle {
     const mesh = new THREE.Mesh(this.geo);
     mesh.castShadow = false;
+    mesh.visible = false;
     this.scene.add(mesh);
     return { mesh, vel: new THREE.Vector3(), life: 0, maxLife: 1, gravity: 0, grow: 0, baseScale: 1, spin: 0, drag: 0 };
   }

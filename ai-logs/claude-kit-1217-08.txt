@@ -1,0 +1,1034 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 13: อัปเดตหน้าเมนู Space Escape/Dodge + อัปเกรด Animation ร่างคนให้เท่ขึ้น +   
+  แก้บั๊กกด WASD หนีตอนกินผักได้ทันทีทั้งหนอนและผีเสื้อ                                       
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  1. อัปเดตข้อความปุ่ม Space บนหน้า Title Screen ให้โชว์ว่า Dodge ได้ด้วย                 
+  2. อัปเกรด Animation ของ Player ร่างคน (Phase 3) ให้ดูมีพลังและเป็นธรรมชาติ           
+  ไม่แข็งหรือดูอ๋อๆ                                                                  
+  3. แก้บั๊กตอนกดคลิกกินผักที่ล็อกไม่ให้เดินได้ ให้กด WASD เดิน/บินหนีได้ทันทีทั้งในร่างหนอนและร่างผีเสื้อ 
+     (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                                      
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. อัปเดตปุ่ม Space บนหน้า Title Screen                                           
+                                                                                
+  - เปลี่ยนคำอธิบายปุ่ม Space บนหน้าเมนูเริ่มต้นจาก Escape เป็น Escape / Dodge             
+  เพื่อให้ผู้เล่นรู้ว่าใช้หลบในเฟสผีเสื้อได้ด้วย                                               
+                                                                                
+  2. อัปเกรด Animation ของ Player ร่างคน (Phase 3) ให้ดูเท่และมีพลัง                   
+                                                                                
+  - ตรวจสอบ Animation ของโมเดลร่างคน (ทั้งคลิปใน .glb และ Bone                      
+  ของโครงกระดูก/Procedural Animation) แล้วปรับปรุงให้ขยับดูดีและมีน้ำหนักมากขึ้น:            
+    - ตอนยืนนิ่ง (Idle): ท่าตั้งการ์ดพร้อมสู้ มีจังหวะโยกตัว/หายใจเบาๆ ไม่ยืนทื่อแข็ง             
+    - ตอนเดิน/วิ่ง (Move): โน้มตัวไปข้างหน้านิดๆ มีจังหวะเด้งตัวตามก้าววิ่ง +                  
+  แกว่งไหล่/แขนขาให้สัมพันธ์กับความเร็วเดิน (ถ้าโมเดลมี Bone แขน-ขา                        
+  ให้ช่วยขยับแขนขาสลับจังหวะวิ่งด้วย จะได้ไม่เหมือนตัวละครลอยไถพื้น)                          
+    - ตอนคลิกซ้ายต่อย (Punch): บิดไหล่พุ่งตัวไปข้างหน้าอย่างแรง ชกหมัดซ้าย-ขวาสลับกันชัดเจน     
+  (ถ้ามี Bone แขนให้เหวี่ยงแขนชกจริง) พร้อมเอฟเฟกต์เส้นแรงลม/วงกระแทกเล็กๆ ตรงหมัดตอนชกออก 
+    - ตอนชนะบอส (Victory): ท่ากระโดดดีใจให้สมกับที่ชนะบอส                             
+                                                                                
+  3. แก้บั๊กคลิกกินผักแล้วล็อกเดิน (ทั้งร่างหนอน Phase 1 และร่างผีเสื้อ Phase 2)                
+                                                                                
+  - ปัญหาเดิม: เวลากดคลิกซ้ายกินกะหล่ำปลีอยู่ เกมบล็อกไม่ให้เดินจนกว่าจะหยุดคลิก                
+  - วิธีแก้:                                                                       
+    - ให้ปุ่ม WASD มีลำดับความสำคัญสูงสุด (Priority Override) เหนือสถานะกินผัก ทั้งในร่างหนอน 
+  (Phase 1) และร่างผีเสื้อ (Phase 2)                                                
+    - ทันทีที่ผู้เล่นกดปุ่ม W, A, S, หรือ D (ต่อให้เพิ่งคลิกซ้ายหรือกำลังกดคลิกซ้ายอยู่ก็ตาม) ให้       
+  ยกเลิกสถานะกิน/ล็อกท่ากินทันที, คืนกล้องกลับเป็นมุมปกติ (สำหรับหนอน), และ                   
+  ขยับเดิน/บินหนีได้ทันทีแบบ 0 ดีเลย์                                                    
+    - ในระหว่างที่กำลังกด WASD ค้างอยู่                                                
+  ห้ามให้คลิกซ้ายดึงตัวละครกลับเข้าไปล็อกท่ากินผักจนกว่าผู้เล่นจะปล่อย WASD                      
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามแตะ Animation ของหนอน (caterpillar) และท่าทุบพื้นบอสที่เพิ่งทำเสร็จ               
+  - ห้ามทำให้ระบบ 3 เฟส, ไก่ 4 ตัว, ระบบเสียง 14 รายการ, Loading Bar, หรือ Restart พัง 
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error                       
+  2. สรุปสั้นๆ ว่าปรับ Animation ร่างคนตรงไหนบ้าง และยืนยันว่า WASD ยกเลิกการกินได้ทันทีทั้ง     
+  Phase 1 และ Phase 2                                                           
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1217-07.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Searched for 2 patterns, ran 4 shell commands (ctrl+o to expand)
+
+● Phase 1 already exits eating on a move key, but a click during movement
+  re-enters the eating lock. Phase 2 has no logical lock; the feeding dive pose
+  is what pins the butterfly, so I'm checking the rest of the animation next. 
+  · summary
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Plan is set. Next I'll rewrite HumanPlayer.animate, add a small pool of
+  wind-streak lines in Effects that the punch uses, and fix the eat lock in both
+  phases. First, the effects addition:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Adding the wind-streak effect (a new pool of its own, so the slam code stays
+  untouched):
+
+● Bash(cd src/world && python - <<'EOF'
+      import re…)
+  ⎿  10
+  ⎿  Updated src\world\effects.ts +84
+      35    bounces: number;
+      36  }
+      37 
+      38 +/** Session 13: straight speed-line that shoots along the punch
+         + direction and fades (punch wind streaks). */                  
+      39 +interface Streak {                                             
+      40 +  line: THREE.LineSegments;                                    
+      41 +  mat: THREE.LineBasicMaterial;                                
+      42 +  origin: THREE.Vector3;                                       
+      43 +  dir: THREE.Vector3;                                          
+      44 +  speed: number;                                               
+      45 +  length: number;                                              
+      46 +  life: number;                                                
+      47 +  maxLife: number;                                             
+      48 +}                                                              
+      49 +                                                               
+      50  interface Bolt {
+      51    line: THREE.Line;
+      52    mat: THREE.LineBasicMaterial;
+     ...
+       93    private readonly waves: Wave[] = [];
+       94    private readonly boltPool: Bolt[] = [];
+       95    private readonly bolts: Bolt[] = [];
+       96 +  private readonly streakPool: Streak[] = [];                 
+       97 +  private readonly streaks: Streak[] = [];                    
+       98    private readonly tmp = new THREE.Vector3();
+       99    private readonly side = new THREE.Vector3();
+      100    private readonly up = new THREE.Vector3();
+     ...
+      200      }
+      201    }
+      202 
+      203 +  /**                                                         
+      204 +   * Session 13: wind / speed lines bursting out along `dir` f
+          +rom `at` (the fist on a punch). Each line is                  
+      205 +   * offset sideways around the axis, shoots forward and stret
+          +ches, then fades.                                             
+      206 +   */                                                         
+      207 +  windStreaks(at: THREE.Vector3, dir: THREE.Vector3, count: nu
+          +mber, color = 0xffffff, spread = 0.22): void {                
+      208 +    this.side.set(-dir.z, 0, dir.x);                          
+      209 +    if (this.side.lengthSq() < 1e-4) this.side.set(1, 0, 0);  
+      210 +    this.side.normalize();                                    
+      211 +    this.up.crossVectors(dir, this.side).normalize();         
+      212 +    for (let i = 0; i < count; i++) {                         
+      213 +      const s = this.streakPool.pop() ?? this.makeStreak();   
+     … +80 lines (ctrl+o to expand)
+
+● Now the new human animation. I'm replacing animate() and adding a
+  punch-extension event so the FX fire right when the fist reaches full
+  extension.
+
+● Bash(cd /c/Github/MIT-Game-Making && python - <<'EOF'
+      p='src/entities/human.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿      m.root.rotation.set(0, this.yaw + spin, 0);
+         if (this.invuln > 0) this.invuln -= dt;
+         m.root.visible = this.invuln <= 0 || Math.floor(this.invuln * 12)
+     … +3 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\entities\human.ts
+
+● Now the loop: punch FX, plus the eat-lock fixes for both phases.
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  129:  private readonly tmpV2 = new THREE.Vector3();
+     695:      this.tmpV2.set(c.pos.x + (Math.random() - 0.5) * 0.4, 0.9 *
+     c.scale + 0.3, c.pos.z + (Math.random() - 0.5) * 0.4),
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\butterflyPlayer.ts +12
+      305      }
+      306    }
+      307 
+      308 +  /**                                                         
+      309 +   * Session 13: WASD override — drop out of the feeding dive 
+          +right now (no ease-out), so the butterfly                     
+      310 +   * snaps back to its own position and flies off with zero de
+          +lay.                                                          
+      311 +   */                                                         
+      312 +  cancelFeed(): void {                                        
+      313 +    this.feedHold = 0;                                        
+      314 +    this.feed = 0;                                            
+      315 +    this.dive = 0;                                            
+      316 +    this.chomp = 0;                                           
+      317 +    this.feedYaw = 0;                                         
+      318 +  }                                                           
+      319 +                                                              
+      320    /** Flap, hover bob, bank into turns, armed aura, bat swing,
+            invulnerability blink. */
+      321    animate(dt: number, time: number, charges: number): void {
+      322      const b = this.model;
+  ⎿  Updated src\game\loop.ts +22 -3
+      559 
+      560      // nearest cabbage in chomp range
+      561      this.targetCabbage = this.nearestCabbage(this.cat.pos, CON
+           FIG.player.radius, CONFIG.cabbage.eatRange);
+      562 +    // Session 13: WASD has priority — while a move key is hel
+          +d, clicks can't drag you back into eating                     
+      563      const clicks = this.input.consumeClicks();
+      563 -    if (clicks > 0 && this.targetCabbage) {                   
+      564 +    if (clicks > 0 && this.targetCabbage && !this.moveHeld()) 
+          +{                                                             
+      565        this.enterEating(this.targetCabbage);
+      566        return;
+      567      }
+     ...
+      588      return best;
+      589    }
+      590 
+      591 +  /** Any WASD / arrow key held right now. */                 
+      592 +  private moveHeld(): boolean {                               
+      593 +    return MOVE_KEYS.some((k) => this.input.isDown(k));       
+      594 +  }                                                           
+      595 +                                                              
+      596    // ---- Close-up eating mode -------------------------------
+           -----------------
+      597    private enterEating(c: Cabbage): void {
+      598      this.setPhase('eating');
+     ...
+      612 
+      613    private updateEatingMode(dt: number): void {
+      614      // Any movement key instantly cancels eating and moves thi
+           s very frame.
+      609 -    if (MOVE_KEYS.some((k) => this.input.isDown(k))) {        
+      615 +    if (this.moveHeld()) {                                    
+      616        this.exitEating();
+      617        this.updateCaterpillar(dt);
+      618        return;
+     ...
+      847      this.cureCd -= dt;
+      848 
+      849      if (this.input.wasPressed('Space') && this.fly.tryDodge(th
+           is.input)) this.onFlutterDodge();
+      850 +    // Session 13: WASD has priority over feeding — cancel the
+          + feeding dive instantly so the butterfly flies off            
+      851 +    if (this.moveHeld()) this.fly.cancelFeed();               
+      852      this.fly.move(dt, this.input);
+      853      for (const o of this.farm.obstacles) pushOutOfCircle(this.
+           fly.pos, B.radius, o.pos, o.r);
+      854      this.emitGoldTrail(dt);
+     ...
+      884      if (this.input.consumeClicks() > 0) {
+      885        if (armed) {
+      886          if (this.cureCd <= 0 && !this.fly.swinging) this.swing
+           Bat(this.cureTarget);
+     … +28 lines (ctrl+o to expand)
+  ⎿  Updated src\ui\menus.ts +1 -1
+      47          <div class="keys">
+      48            <span><kbd>WASD</kbd> Move</span><span class="sep">·<
+          /span>
+      49            <span><kbd>Left-Click</kbd> Eat / Bonk / Punch</span>
+          <span class="sep">·</span>
+      50 -          <span><kbd>Space</kbd> Escape</span>                 
+      50 +          <span><kbd>Space</kbd> Escape / Dodge</span>         
+      51          </div>
+      52          <p class="tip">Hide <b>behind</b> cabbages · one peck K
+          .O.s a butterfly · dodge anything glowing <b class="red">red</b
+          ></p>
+      53          <div class="load" role="progressbar" aria-valuemin="0"
+          aria-valuemax="100" aria-valuenow="0">
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both pass. Last check: whether the README lists the controls too.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All three changes are in, and npx tsc --noEmit and npm run build both pass
+  with 0 errors. I haven't played it in the browser, so the new Phase 3 poses
+  and the WASD fix are untested in-game. Please test them.
+
+  1. Title screen
+
+  - The Space button text now reads Escape / Dodge (src/ui/menus.ts).
+
+  2. Human form animation (src/entities/human.ts)
+
+  Player.glb has no animation clips, so all the movement comes from the bone rig
+  in code, including the elbows and knees.
+  - Idle: a fighting stance with the left foot and left shoulder forward. The
+    body bounces on its toes, breathes, shifts weight between the feet, and the
+    fists move slightly in the guard. The head counter-rotates to stay facing
+    the boss.
+  - Move: the body leans the way it's moving (forward, back-pedalling, or
+    strafing) and bobs on each step. Arms and legs swing opposite each other
+    with the shoulders turning against the hips, scaled to the actual speed.
+    Strafing switches to side-steps.
+    - I fixed an old bug here: each arm used to swing with the leg on the same
+      side, which looked wrong.
+  - Punch: a short pull-back, then the punch snaps out. The shoulders twist hard
+    into it, the arm straightens, the back leg pushes off, the body drops
+    slightly and steps forward. Left and right alternate.
+    - When the fist is fully out, you get speed lines, a small shock ring and an
+      air puff at the fist. This uses a new windStreaks() in
+      src/world/effects.ts with its own separate pool, so the ground-slam code
+      is untouched.
+  - Victory: crouch, jump with fists in the air, then land and absorb the
+    impact. Jumps alternate between both fists up and a single fist pump, and
+    every third jump spins.
+
+  3. WASD cancels eating instantly
+
+  - Phase 1: pressing WASD already cancelled eating and restored the camera. The
+    bug was that a click made while still holding WASD dragged you straight
+    back into eating. Clicks are now ignored while any WASD or arrow key is
+    held.
+  - Phase 2: movement was never locked in code. What held you in place was the
+    feeding pose, which pulls the butterfly down toward the cabbage. WASD now
+    cancels that pose on the same frame (new cancelFeed() in
+    src/entities/butterflyPlayer.ts), and clicks can't start eating while you're
+    moving. The bat swing still works as before.
+
+  The caterpillar animation, the boss ground slam, the 3 phases, the 4 chickens,
+  the sound, the loading bar and Restart weren't touched, and base: './' is
+  still in vite.config.ts.
+
+  ⚠️ Before you ask for a commit and push, run /export 
+  ai-logs/claude-kit-1217-07.txt first. After that I'll write a detailed commit
+  message with bullets, like Session 1.
+
+✻ Baked for 3m 33s · done 10:32 AM
+
+> /export ai-logs/claude-kit-1217-07.txt                                        
+  ⎿  Conversation exported to
+     C:\Github\MIT-Game-Making\ai-logs\claude-kit-1217-07.txt
+
+> ช่วยเช็ก ABSK ใน ai-logs/ จากนั้น git add, commit และ push ขึ้น GitHub ให้หน่อย       
+  โดยเขียน Commit Message แบบละเอียด                                              
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All "ABSK" hits are just the word in prompts. Checking for real key patterns
+  too:
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● No keys found. Committing and pushing:
+
+  Pushed to main (ctrl+o to expand)
+
+● There are no keys in ai-logs/, and the work is committed and pushed to GitHub
+  (main) as commit 42be0bb.
+
+  Key check: "ABSK" does appear in the logs, but every hit is the word itself in
+  a command like "ช่วยเช็ก ABSK", not a key. I also searched for other key
+  patterns (ABSK… followed by a long string, AWS AKIA…, sk-…, ghp_…,
+  github_pat_…) and found nothing.
+
+  What's in the commit: the 5 code files changed in this session plus the log
+  ai-logs/claude-kit-1217-07.txt. The commit message lists each change in detail
+  with bullets:
+  - The Title Screen Space hint now reads "Escape / Dodge".
+  - Human-form animation (Idle, Move, Punch, Victory) and the speed lines at the
+    fist on a punch.
+  - WASD cancels eating instantly in both Phase 1 and Phase 2.
+
+  tsc and build both pass with 0 errors. The new animation and the WASD cancel
+  still haven't been tried in the browser.
+
+✻ Cogitated for 33s · done 10:33 AM
+
+※ recap: Session 13 is done and pushed as commit 42be0bb: the Space hint now says "Escape / Dodge", the human form has new animations, and WASD cancels eating in Phases 1 and 2. Next, play it in the browser to check the new animations and the WASD fix. (turn off recaps in /config)
+
+> Session 13 (Final Polish & Bug Fix): แก้ค้างตอนบอสทุบพื้น + ใส่ icon.png + แก้ WASD  
+  กินผัก + Animation คน/บอสตาย/ไก่เดินอ๋อๆ + หน้าเมนู Space                            
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  1. แก้อาการเกมค้างตอนบอสทุบลงพื้นครั้งแรก (Optimize & Pre-warm)                      
+  2. ใส่ไฟล์ icon.png เป็นไอคอนหน้าเว็บ                                              
+  3. แก้บั๊กกด WASD เดินหนีตอนกินผักไม่ได้ (ทั้งหนอนและผีเสื้อ) + อัปเดตปุ่ม Space หน้าเมนู        
+  4. อัปเกรด Animation: ร่างคนต่อยแบบง้างดึงแขนกลับก่อนชกแรงๆ + เต้นท่าอ๋อๆ ฮาๆ ตอนชนะ,   
+  บอสตายตัวแดงเอียงล้มทันทีมีควันพุ่ง, และไก่เดินแกว่งแขนแบบอ๋อๆ                             
+     (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                                      
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. แก้เกมค้างตอนบอสทุบลงพื้นครั้งแรก (สำคัญมาก - Optimize)                            
+                                                                                
+  - สาเหตุ: การสร้าง CanvasTexture, Geometry, Material, หรือ PointLight            
+  ใหม่กลางจังหวะทุบพื้นครั้งแรกทำให้ WebGL ค้าง (shader compilation / GC stall)          
+  - วิธีแก้:                                                                       
+    - Pre-create / Object Pool ทุกชิ้นส่วนของท่าทุบพื้น (แผ่นรอยพื้นแตก CanvasTexture,     
+  ก้อนดิน/หิน 12-16 ก้อน, วงคลื่นกระแทก 2 ชั้น, แฟลชกระแทก) ตั้งแต่ตอนเริ่มสร้างฉาก (startup) 
+  แล้วซ่อนไว้ (visible = false)                                                    
+    - ตอนบอสทุบพื้นให้แค่ย้ายตำแหน่ง + เปิด visible = true และรันอนิเมชัน (ห้าม new         
+  CanvasTexture / new Material / new Geometry / new PointLight กลางไฟต์เด็ดขาด)   
+    - คุมจำนวน particle และเงาให้เบา ลื่น 60 FPS แม้ตอนทุบครั้งแรก                      
+                                                                                
+  2. เชื่อมไฟล์ icon.png                                                           
+                                                                                
+  - ตรวจหาไฟล์ icon.png (ใน public/ หรือหน้าสุดของโปรเจกต์ ถ้าอยู่หน้าสุดให้ย้ายเข้า         
+  public/icon.png)                                                              
+  - เพิ่ม <link rel="icon" type="image/png" href="./icon.png" /> ใน index.html    
+  เพื่อให้แสดงไอคอนทั้งตอน dev และบน itch.io                                         
+                                                                                
+  3. อัปเดตหน้าเมนู & แก้บั๊กคลิกกินผักแล้วล็อกเดิน                                         
+                                                                                
+  - หน้า Title Screen: เปลี่ยนคำอธิบายปุ่ม Space เป็น Escape / Dodge                   
+  - แก้บั๊กคลิกกินผักล็อกเดิน (ทั้งร่างหนอน Phase 1 และร่างผีเสื้อ Phase 2):                   
+    - ให้ปุ่ม WASD มีลำดับความสำคัญสูงสุด เหนือสถานะกินผักเสมอ                             
+    - ทันทีที่กด W, A, S, หรือ D (ต่อให้เพิ่งคลิกหรือกำลังคลิกซ้ายค้างอยู่) ให้ ยกเลิกท่ากินทันที,     
+  คืนกล้องกลับมุมปกติ (สำหรับหนอน), และ เดิน/บินหนีได้ทันทีแบบ 0 ดีเลย์ และระหว่างกด WASD      
+  ค้างอยู่ ห้ามให้คลิกซ้ายดึงกลับไปล็อกท่ากิน                                               
+                                                                                
+  4. อัปเกรด Animation ร่างคน (Phase 3): ง้างแขนต่อย + เต้นอ๋อๆ ฮาๆ ตอนชนะ            
+                                                                                
+  - ตอนยืนนิ่ง/วิ่ง: ท่าตั้งการ์ดโยกตัวมีจังหวะ และตอนวิ่งให้โน้มตัวก้าวแกว่งแขนขาสลับจังหวะ         
+  (ไม่ลอยแข็ง)                                                                    
+  - ตอนคลิกซ้ายต่อย (Anticipation -> Punch!): ให้ ดึงแขนง้างถอยหลังกลับมาก่อนสั้นๆ (~0.07  
+  วิ) แล้วค่อย เหวี่ยงชกพุ่งออกไปข้างหน้าเต็มแรง (สลับหมัดซ้าย-ขวา)                          
+  พร้อมเส้นแรงลม/วงกระแทกตรงหมัด                                                   
+  - ตอนชนะบอส (Victory Dance): พอชนะบอส ให้ตัวละคร Player เต้นท่า อ๋อๆ ฮาๆ หลุดโลก    
+  (กระโดดสลับขา โยกเอวส่ายตัวแรงๆ ชูแขนโบกไปมาแบบกวนๆ สนุกๆ)                         
+                                                                                
+  5. เอฟเฟกต์ตอนบอส AI ชาวนาตาย (Phase 3 Victory)                                
+                                                                                
+  - ทันทีที่ HP ของบอส AI ชาวนาเหลือ 0:                                              
+    - ย้อมสีตัวบอสให้เป็น สีแดงจัด (เครื่องร้อน/ช็อต)                                      
+    - ให้ตัวบอส เอียงล้มตึงลงไปนอนกับพื้นทันที (หมุนแกนล้มลง ~90 องศา พร้อมแรงกระแทกพื้นเบาๆ)  
+    - ปล่อย เอฟเฟกต์ควันสีเทา/ดำลอยพวยพุ่งขึ้นมาจากตัวบอสต่อเนื่อง (Pre-pooled puff         
+  particles เหมือน AI ช็อตพังควันขึ้น!) ระหว่างที่ผู้เล่นเต้นฉลองชัยชนะ                       
+                                                                                
+  6. ไก่เดินแกว่งแขนแบบอ๋อๆ ฮาๆ                                                     
+                                                                                
+  - ปรับ Animation ตอนเดินของไก่ (chicken.glb): ให้                                 
+  แกว่งแขน/ปีกทั้งสองข้างสลับหน้า-หลังแบบเดินอ๋อๆ ตลกๆ คู่กับโยกตัวซ้ายขวาให้ดูฮาและน่ารัก         
+  (ไม่ต้องหุบแขนนิ่งแข็ง)                                                             
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามแตะ Animation ของหนอน (caterpillar)                                      
+  - ห้ามทำให้ระบบ 3 เฟส, ไก่ 4 ตัว, ระบบเสียง 14 รายการ, Loading Bar, หรือ Restart พัง 
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error และตรวจว่า             
+  dist/icon.png ติดไปด้วย                                                         
+  2. ยืนยันว่าเอฟเฟกต์ทุบพื้นบอสและควันบอสตายเป็นแบบ Pre-allocated / Pre-warmed          
+  ไม่มีอาการค้างตอนทุบครั้งแรก                                                        
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1217-07.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+● Status: Item 3 (Space hint + WASD fix) is already done and pushed in 42be0bb,
+  and the Phase 3 idle/run already got its rework. What's left: pre-warming the
+  slam, the icon, a longer punch wind-up, a goofy victory dance, the boss death
+  effect and the chicken walk. Starting with the cause of the slam freeze:
+
+  Searched for 1 pattern, ran 3 shell commands (ctrl+o to expand)
+
+● The likely freeze causes are first-use costs: the crack texture, debris
+  meshes, and per-colour particle materials. I'm pre-creating all of them at
+  startup and adding a one-off compile, then I'll look at the boss's death
+  handling. · summary
+
+  Searched for 1 pattern, ran 2 shell commands (ctrl+o to expand)
+● The boss's victory fall is slow and lacks red tint and smoke, so I'm making it
+  faster with an impact, adding the overheat tint and pooled smoke, and
+  delaying the punch damage until the fist lands. Next I'll move on to the
+  chicken walk. · summary
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Got everything I need. Writing Effects first: pre-warm, the smoke pool, and
+  lighter slam numbers.
+
+● Bash(python - <<'EOF'
+      p='src/world/effects.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  310:  private unusedWaveInit(w: Wave): void {
+     311-    this.applyWave(w, 0);
+     312-  }
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated src\world\effects.ts +132 -2
+      47    maxLife: number;
+      48  }
+      49 
+      50 +/** Session 13: pooled smoke puff (soft sprite) — the shorted-o
+         +ut boss smoking on the ground. */                              
+      51 +interface Smoke {                                              
+      52 +  sprite: THREE.Sprite;                                        
+      53 +  mat: THREE.SpriteMaterial;                                   
+      54 +  vel: THREE.Vector3;                                          
+      55 +  life: number;                                                
+      56 +  maxLife: number;                                             
+      57 +  size: number;                                                
+      58 +  grow: number;                                                
+      59 +  opacity: number;                                             
+      60 +}                                                              
+      61 +                                                               
+      62 +/** Pool sizes created up front by prewarm() so nothing is allo
+         +cated mid-fight. */                                            
+      63 +const POOL = { waves: 24, bolts: 48, streaks: 32, cracks: 3, de
+         +bris: 40, smoke: 48 };                                         
+      64 +                                                               
+      65  interface Bolt {
+      66    line: THREE.Line;
+      67    mat: THREE.LineBasicMaterial;
+     ...
+      110    private readonly bolts: Bolt[] = [];
+      111    private readonly streakPool: Streak[] = [];
+      112    private readonly streaks: Streak[] = [];
+      113 +  private smokeTex: THREE.CanvasTexture | null = null;        
+      114 +  private readonly smokePool: Smoke[] = [];                   
+      115 +  private readonly smokes: Smoke[] = [];                      
+      116    private readonly tmp = new THREE.Vector3();
+      117    private readonly side = new THREE.Vector3();
+      118    private readonly up = new THREE.Vector3();
+     ...
+      151      const gy = at.y;
+      152      this.crack(at.x, gy, at.z, radius * 2.15);
+      153      // debris: arcs up and out, bounces, then crumbles away
+      136 -    const n = 12 + Math.floor(Math.random() * 7);             
+      154 +    const n = 12 + Math.floor(Math.random() * 5);             
+      155      for (let i = 0; i < n; i++) {
+      156        const d = this.debrisPool.pop() ?? this.makeDebris();
+      157        const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5)
+           * 0.7;
+     ...
+      201      this.applyWave(w, 0);
+      202    }
+     … +124 lines (ctrl+o to expand)
+
+● Cleaning up a leftover stub from that splice:
+
+● Bash(python - <<'EOF'
+      p='src/world/effects.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿      this.flashLight.position.set(at.x, gy + 1.2, at.z);
+         this.flashPeak = 18;
+         this.flashT = Effects.FLASH_TIME;
+     … +19 lines (ctrl+o to expand)
+  ⎿  Updated src\world\effects.ts -4
+      307      }
+      308    }
+      309 
+      310 -  private unusedWaveInit(w: Wave): void {                     
+      311 -    this.applyWave(w, 0);                                     
+      312 -  }                                                           
+      313 -                                                              
+      310    /** A cluster of electric sparks (short jagged bolts) bursti
+           ng from `at`. */
+      311    sparks(at: THREE.Vector3, count: number, length = 0.6, color
+            = 0x9ff7ff, life = 0.16): void {
+      312      for (let i = 0; i < count; i++) {
+
+● Bash(python - <<'EOF'
+      p='src/world/effects.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  1:import * as THREE from 'three';
+     63:const POOL = { waves: 24, bolts: 48, streaks: 32, cracks: 3, debris
+     : 40, smoke: 48 };
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated src\world\effects.ts +31
+      399        this.placeStreak(s);
+      400      }
+      401      this.updateSlam(dt);
+      402 +    this.updateSmoke(dt);                                     
+      403    }
+      404 
+      405    private updateSlam(dt: number): void {
+     ...
+      526        this.streakPool.push(s);
+      527      }
+      528      this.streaks.length = 0;
+      529 +    for (const m of this.smokes) {                            
+      530 +      m.sprite.visible = false;                               
+      531 +      this.smokePool.push(m);                                 
+      532 +    }                                                         
+      533 +    this.smokes.length = 0;                                   
+      534      this.waves.length = 0;
+      535      this.bolts.length = 0;
+      536      this.cracks.length = 0;
+     ...
+      711    }
+      712    return { dark, glow };
+      713  }
+      714 +                                                              
+      715 +/** Session 13: soft round puff (white, tinted per sprite) for
+          + the boss smoke — built once at prewarm. */                   
+      716 +function buildSmokeTexture(): THREE.CanvasTexture {           
+      717 +  const S = 64;                                               
+      718 +  const cv = document.createElement('canvas');                
+      719 +  cv.width = cv.height = S;                                   
+      720 +  const g = cv.getContext('2d')!;                             
+      721 +  // a few overlapping blobs so the puff isn't a perfect circl
+          +e                                                             
+      722 +  for (const [x, y, r] of [                                   
+      723 +    [32, 32, 30],                                             
+      724 +    [24, 28, 18],                                             
+      725 +    [40, 26, 17],                                             
+      726 +    [34, 40, 18],                                             
+      727 +  ] as const) {                                               
+      728 +    const grd = g.createRadialGradient(x, y, 0, x, y, r);     
+      729 +    grd.addColorStop(0, 'rgba(255,255,255,0.55)');            
+      730 +    grd.addColorStop(0.6, 'rgba(255,255,255,0.22)');          
+      731 +    grd.addColorStop(1, 'rgba(255,255,255,0)');               
+      732 +    g.fillStyle = grd;                                        
+     … +6 lines (ctrl+o to expand)
+  ⎿  Updated src\world\particles.ts +139 -119
+        1 -import * as THREE from 'three';                               
+        2 -                                                              
+        3 -interface Particle {                                          
+        4 -  mesh: THREE.Mesh;                                           
+        5 -  vel: THREE.Vector3;                                         
+        6 -  life: number;                                               
+        7 -  maxLife: number;                                            
+        8 -  gravity: number;                                            
+        9 -  grow: number;                                               
+       10 -  baseScale: number;                                          
+       11 -  spin: number;                                               
+       12 -  drag: number;                                               
+       13 -}                                                             
+       14 -                                                              
+       15 -export interface BurstOptions {                               
+       16 -  count: number;                                              
+       17 -  color: number;                                              
+       18 -  speed: number;                                              
+       19 -  up?: number;                                                
+       20 -  size?: number;                                              
+       21 -  life?: number;                                              
+       22 -  gravity?: number;                                           
+       23 -  /** Scale multiplier reached at end of life (1 = constant). 
+          -*/                                                            
+       24 -  grow?: number;                                              
+       25 -  dir?: THREE.Vector3;                                        
+       26 -  spread?: number;                                            
+       27 -  drag?: number;                                              
+       28 -  translucent?: boolean;                                      
+       29 -}                                                             
+       30 -                                                              
+       31 -/** Tiny pooled low-poly particle system (chomp bits, egg shel
+          -ls, mist, sparkles). */                                       
+       32 -export class Particles {                                      
+       33 -  private readonly pool: Particle[] = [];                     
+       34 -  private readonly active: Particle[] = [];                   
+       35 -  private readonly geo = new THREE.IcosahedronGeometry(1, 0); 
+       36 -  private readonly mats = new Map<string, THREE.Material>();  
+       37 -  private readonly tmp = new THREE.Vector3();                 
+       38 -                                                              
+       39 -  constructor(private readonly scene: THREE.Scene) {}         
+       40 -                                                              
+     … +218 lines (ctrl+o to expand)
+
+● Now the boss: red overheat tint and a fast fall with a ground impact.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/entities/boss.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  103:    this.model.root.rotation.set(0, 0, 0);
+     461:      this.model.root.rotation.set(-(Math.PI / 2) * k + bounce, th
+     is.yaw, 0.16 * k, 'YXZ');
+     462:    } else this.model.root.rotation.order = 'XYZ';
+  ⎿  Updated src\entities\boss.ts +51 -8
+      40    private readonly coneFill: VisionZone;
+      41    private readonly circleFill: VisionZone;
+      42    /** Own (cloned) materials so the hit flash doesn't tint othe
+          r models sharing the palette. */
+      43 -  private readonly flashMats: { m: THREE.MeshStandardMaterial; 
+         -base: THREE.Color }[] = [];                                    
+      43 +  private readonly flashMats: { m: THREE.MeshStandardMaterial; 
+         +base: THREE.Color; col: THREE.Color }[] = [];                  
+      44    private hitFlash = 0;
+      45 +  /** Session 13: 0..1 red-hot "shorted out" tint once defeated
+         +. */                                                           
+      46 +  private overheat = 0;                                        
+      47 +  private fallImpact = false;                                  
+      48 +  private fallImpactPending = false;                           
+      49 
+      50    constructor() {
+      51      const B = CONFIG.boss;
+     ...
+      59        if (!src.isMeshStandardMaterial) return;
+      60        const m = src.clone();
+      61        mesh.material = m;
+      58 -      this.flashMats.push({ m, base: m.emissive.clone() });    
+      62 +      this.flashMats.push({ m, base: m.emissive.clone(), col: m
+         +.color.clone() });                                             
+      63      });
+      64      // telegraphs live in world units, so undo the root scale
+      65      this.cone = new VisionZone(B.sweepRange / B.scale, B.sweepH
+          alfAngle, 0xff2020, 0.3, 0.5);
+     ...
+       97      this.push = { x: 0, z: 0 };
+       98      this.flinch = 0;
+       99      this.hitFlash = 0;
+      100 +    this.overheat = 0;                                        
+      101 +    this.fallImpact = this.fallImpactPending = false;         
+      102      this.applyFlash(0);
+      103      this.model.root.rotation.set(0, 0, 0);
+      104    }
+     ...
+      109      return 1 - (1 - k) * (1 - k);
+      110    }
+      111 
+      112 +  /** Hit flash (white, `v`) layered with the defeated red-hot
+          + overheat tint (uniform changes only — no recompiles). */     
+      113    private applyFlash(v: number): void {
+      107 -    for (const { m, base } of this.flashMats) {               
+      108 -      m.emissive.setRGB(base.r + (1 - base.r) * v, base.g + (1
+          - - base.g) * v, base.b + (1 - base.b) * v);                   
+      109 -      m.emissiveIntensity = 1 + v * 1.5;                      
+      114 +    const h = this.overheat;                                  
+      115 +    // flickering like a shorted circuit                      
+      116 +    const fl = h > 0 ? 0.8 + Math.random() * 0.35 : 1;        
+     … +65 lines (ctrl+o to expand)
+
+● Now the loop: startup pre-warm, punch damage at extension, the boss fall
+  impact and the smoke.
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  Updated src\game\loop.ts +56 -5
+      90    private shake = 0;
+      91    /** Session 12: sustained rumble (boss ground slam) — keeps t
+          he shake up and eases it out over its duration. */
+      92    private rumbleT = 0;
+      93 +  /** Session 13: fractional smoke puffs owed (defeated boss). 
+         +*/                                                             
+      94 +  private smokeAcc = 0;                                        
+      95    private rumbleDur = 1;
+      96    private rumbleAmp = 0;
+      97    private readonly shakeOff = new THREE.Vector3();
+     ...
+      200      document.addEventListener('visibilitychange', () => {
+      201        if (document.hidden && this.canPause()) this.setPaused(t
+           rue);
+      202      });
+      203 +    this.prewarm();                                           
+      204      this.renderer.setAnimationLoop(() => this.frame());
+      205    }
+      206 
+      207 +  /**                                                         
+      208 +   * Session 13: build every pooled slam / death / punch effec
+          +t up front and compile their shaders (plus the                
+      209 +   * still-hidden boss + human) once at startup, so the first 
+          +ground slam doesn't hitch.                                    
+      210 +   */                                                         
+      211 +  private prewarm(): void {                                   
+      212 +    const P: [number, boolean][] = [                          
+      213 +      // slam dust / chunks                                   
+      214 +      [0x9a6a3f, false], [0xfff4dc, true], [0xc9a77c, true], [
+          +0xe3cfae, true],                                              
+      215 +      // punch puff, boss death + victory confetti / motes    
+      216 +      [0xf4f1ea, true], [0x9ff7ff, false], [0xffffff, false], 
+          +[0xff7a3c, false], [0xff3020, false],                         
+      217 +      [0xf7a440, false], [0xffe680, false], [0xf59ab0, false],
+          + [0xb58cf0, false], [0xffd54a, true], [0xfff6c8, true],       
+      218 +      [0x6b5a4a, true], [0x8a7a68, true],                     
+      219 +    ];                                                        
+      220 +    const front = new THREE.Vector3(0, 0, -4).applyQuaternion(
+          +this.camera.quaternion).add(this.camera.position);            
+      221 +    let shown: THREE.Object3D[] = [];                         
+      222 +    const hidden = [this.boss.object, this.human.object].filte
+          +r((o) => !o.visible);                                         
+      223 +    this.effects.prewarm(                                     
+      224 +      this.renderer,                                          
+      225 +      this.scene,                                             
+      226 +      this.camera,                                            
+      227 +      () => {                                                 
+      228 +        shown = this.particles.prewarm(P, 260, front);        
+      229 +        for (const o of hidden) o.visible = true;             
+      230 +      },                                                      
+      231 +      () => {                                                 
+     … +66 lines (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿    }
+
+       /** Starts a punch if off cooldown. */
+     … +43 lines (ctrl+o to expand)
+  ⎿  Updated src\game\loop.ts +1 -1
+      1231      for (const o of this.farm.obstacles) pushOutOfCircle(this
+            .human.pos, H.radius, o.pos, o.r);
+      1232 
+      1233      // Session 13: click starts the wind-up; the hit resolves
+             when the fist snaps out (Anticipation -> Punch!)
+      1234 -    this.input.consumeClicks() > 0 && this.human.tryPunch(); 
+      1234 +    if (this.input.consumeClicks() > 0) this.human.tryPunch()
+           +;                                                            
+      1235      const fist = this.human.takePunchExtend(this.tmpV);
+      1236      if (fist) {
+      1237        this.punchFx(fist);
+
+● Now the punch timing (wind-up 0.07 s, then snap) and the goofy victory dance
+  in human.ts:
+
+● Bash(python - <<'EOF'
+      p='src/entities/human.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  Updated src\entities\human.ts +51 -53
+       8   * Phase 3 player form: the scientist, restored. Locks on to th
+          e boss —
+       9   * W/S approach/retreat, A/D circle-strafe, Left-Click punches.
+      10   */
+      11 +/** Session 13 punch timeline (s): cock the arm back, snap out,
+         + hold the extension, recover to guard. */                      
+      12 +const PUNCH = { windup: 0.07, snap: 0.06, hold: 0.05, recover: 
+         +0.12, total: 0.3 };                                            
+      13 +                                                               
+      14  export class HumanPlayer {
+      15    readonly model: HumanModel;
+      16    readonly pos: P2 = { x: 0, z: 0 };
+     ...
+      182      const breath = Math.sin(g * 1.7);
+      183      const shift = Math.sin(g * 1.3) * still;
+      184 
+      182 -    // ---- punch: chamber (pull back) → snap out → hold → rec
+          -over ----                                                     
+      183 -    this.punchT = Math.max(0, this.punchT - dt * 5.2);        
+      185 +    // ---- punch (Session 13): wind-up — arm cocks back ~0.07
+          + s — then snaps out full force, holds, recovers ----          
+      186 +    this.punchT = Math.max(0, this.punchT - dt / PUNCH.total);
+      187      let ext = 0;
+      188 +    let chamber = 0;                                          
+      189      if (this.punchT > 0) {
+      186 -      const u = 1 - this.punchT;                              
+      187 -      if (u < 0.12) ext = -0.3 * (u / 0.12);                  
+      188 -      else if (u < 0.32) {                                    
+      189 -        const k = (u - 0.12) / 0.2;                           
+      190 -        ext = -0.3 + 1.3 * (1 - (1 - k) * (1 - k));           
+      191 -      } else if (u < 0.45) ext = 1;                           
+      190 +      const tt = (1 - this.punchT) * PUNCH.total;             
+      191 +      const snapEnd = PUNCH.windup + PUNCH.snap;              
+      192 +      if (tt < PUNCH.windup) {                                
+      193 +        const k = tt / PUNCH.windup;                          
+      194 +        chamber = 1 - (1 - k) * (1 - k);                      
+      195 +      } else if (tt < snapEnd) {                              
+      196 +        const k = (tt - PUNCH.windup) / PUNCH.snap;           
+      197 +        chamber = 1 - k;                                      
+      198 +        ext = 1 - (1 - k) * (1 - k) * (1 - k);                
+      199 +      } else if (tt < snapEnd + PUNCH.hold) ext = 1;          
+      200        else {
+      193 -        const k = (u - 0.45) / 0.55;                          
+      201 +        const k = Math.min(1, (tt - snapEnd - PUNCH.hold) / (P
+          +UNCH.total - snapEnd - PUNCH.hold));                          
+      202          ext = 1 - k * k * (3 - 2 * k);
+      203        }
+     … +118 lines (ctrl+o to expand)
+
+● Now the chicken's goofy walk:
+
+● Bash(python - <<'EOF'
+      p='src/entities/chicken.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  748:      m.wingL.rotation.x = -armSwing;
+     760:        m.wingL.rotation.x = m.wingR.rotation.x = 0;
+  ⎿  Updated src\entities\chicken.ts +9 -3
+      734        m.head.position.z = 0.4 + Math.sin(w * 2) * (running ? 0
+           .09 : 0.07);
+      735        m.head.rotation.x = Math.sin(w * 2 + 0.6) * 0.12 + (runn
+           ing ? 0.12 : 0);
+      736        if (locomotion) {
+      737 -        // waddle: roll onto the planted foot, lean forward wh
+          -en running                                                    
+      738 -        m.bodyPivot.rotation.z = Math.sin(w) * (running ? 0.07
+          - : 0.11);                                                     
+      737 +        // waddle: roll onto the planted foot, lean forward wh
+          +en running (Session 13: bigger, goofier sway)                 
+      738 +        m.bodyPivot.rotation.z = Math.sin(w) * (running ? 0.09
+          + : 0.17);                                                     
+      739          m.bodyPivot.rotation.x = running ? 0.22 : 0.04;
+      740          m.bodyPivot.rotation.y = Math.sin(w) * 0.06;
+      741        }
+      742 -      const flap = running ? Math.sin(w * 3) * 0.7 : st === 'c
+          -ircle' ? 0.25 + Math.sin(w * 2) * 0.2 : Math.sin(w) * 0.08;   
+      742 +      const flap = running ? Math.sin(w * 3) * 0.7 : st === 'c
+          +ircle' ? 0.25 + Math.sin(w * 2) * 0.2 : 0.22 + Math.abs(Math.s
+          +in(w)) * 0.12;                                                
+      743        m.wingL.rotation.z = flap;
+      744        m.wingR.rotation.z = -flap;
+      745 +      // Session 13: silly marching "arms" — the wings swing f
+          +orward / back opposite each other (and opposite               
+      746 +      // the legs) like a proud little power-walk; smaller whi
+          +le sprinting since the wings are flapping then                
+      747 +      const armSwing = Math.sin(w) * (running ? 0.45 : 1.0);  
+      748 +      m.wingL.rotation.x = -armSwing;                         
+      749 +      m.wingR.rotation.x = armSwing;                          
+      750      } else {
+      751        m.legL.rotation.x = m.legR.rotation.x = 0;
+      752        if (st !== 'windup' && st !== 'lunge' && st !== 'dazed')
+            m.bodyPivot.position.y = 0;
+     ...
+      757          m.bodyPivot.rotation.x *= Math.exp(-10 * dt);
+      758          // idle: wings tucked, tiny breathing bob
+      759          m.wingL.rotation.z = m.wingR.rotation.z = 0;
+      760 +        m.wingL.rotation.x = m.wingR.rotation.x = 0;          
+      761          m.bodyPivot.position.y = Math.sin(this.auraT * 2.4) *
+           0.012;
+      762        }
+      763        if (st === 'peck') {
+
+● Bash(python - <<'EOF'
+      p='src/entities/chicken.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿   M src/entities/boss.ts
+      M src/entities/chicken.ts
+      M src/entities/human.ts
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\chicken.ts +4 -1
+      749        m.wingR.rotation.x = armSwing;
+      750      } else {
+      751        m.legL.rotation.x = m.legR.rotation.x = 0;
+      752 +      // let the marching wing swing settle back (other states
+          + only drive rotation.z)                                       
+      753 +      const settle = Math.exp(-12 * dt);                      
+      754 +      m.wingL.rotation.x *= settle;                           
+      755 +      m.wingR.rotation.x *= settle;                           
+      756        if (st !== 'windup' && st !== 'lunge' && st !== 'dazed')
+            m.bodyPivot.position.y = 0;
+      757        if (st !== 'windup' && st !== 'lunge') m.head.position.z
+            += (0.4 - m.head.position.z) * Math.min(1, dt * 12);
+      758        if (locomotion) {
+     ...
+      761          m.bodyPivot.rotation.x *= Math.exp(-10 * dt);
+      762          // idle: wings tucked, tiny breathing bob
+      763          m.wingL.rotation.z = m.wingR.rotation.z = 0;
+      760 -        m.wingL.rotation.x = m.wingR.rotation.x = 0;          
+      764          m.bodyPivot.position.y = Math.sin(this.auraT * 2.4) *
+           0.012;
+      765        }
+      766        if (st === 'peck') {
+  ⎿  … +2 files changed
+     Icon.png (deleted)
+     public\icon.png
+
+● Icon moved into public/. Linking it in index.html:
+
+● Bash(python - <<'EOF'
+      p='index.html'; s=open(p,encoding='utf-8').read()…)
+  ⎿  7:    <link rel="icon" type="image/png" href="./icon.png" />
+     152:   * - Punch: ~0.07 s wind-up (arm cocks back, shoulders turn away
+     ) → snap: shoulders + hips twist hard into the punch, the arm drives o
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated index.html +15 -15
+       1 -<!doctype html>                                                
+       2 -<html lang="en">                                               
+       3 -  <head>                                                       
+       4 -    <meta charset="UTF-8" />                                   
+       5 -    <meta name="viewport" content="width=device-width, initial-
+         -scale=1.0" />                                                  
+       6 -    <meta name="description" content="Save Me Plz — a cozy low-
+         -poly caterpillar stealth game. Surviving to fly free is saving 
+         -your own world." />                                            
+       7 -    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='htt
+         -p://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27
+         -C5 13 13 5 28 4c0 15-8 23-21 23z' fill='%236cc04a'/%3E%3C/svg%3
+         -E" />                                                          
+       8 -    <title>Save Me Plz</title>                                 
+       9 -  </head>                                                      
+      10 -  <body>                                                       
+      11 -    <div id="app"></div>                                       
+      12 -    <div id="ui"></div>                                        
+      13 -    <script type="module" src="./src/main.ts"></script>        
+      14 -  </body>                                                      
+      15 -</html>                                                        
+       1 +<!doctype html>                                                
+       2 +<html lang="en">                                               
+       3 +  <head>                                                       
+       4 +    <meta charset="UTF-8" />                                   
+       5 +    <meta name="viewport" content="width=device-width, initial-
+         +scale=1.0" />                                                  
+       6 +    <meta name="description" content="Save Me Plz — a cozy low-
+         +poly caterpillar stealth game. Surviving to fly free is saving 
+         +your own world." />                                            
+       7 +    <link rel="icon" type="image/png" href="./icon.png" />     
+       8 +    <title>Save Me Plz</title>                                 
+       9 +  </head>                                                      
+      10 +  <body>                                                       
+      11 +    <div id="app"></div>                                       
+      12 +    <div id="ui"></div>                                        
+      13 +    <script type="module" src="./src/main.ts"></script>        
+      14 +  </body>                                                      
+      15 +</html>                                                        
+  ⎿  … +1 file changed
+     src\entities\human.ts
+
+● The build passes and dist/icon.png is in place. I'm checking the pre-warm in
+  the game constructor with a headless browser next, since a runtime error there
+  would break the game. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The game loads headless with no JS errors and reaches the Title Screen (which
+  shows "Escape / Dodge"), so the startup pre-warm runs cleanly. Stopping the
+  preview server I started:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything in the new spec is done. npx tsc --noEmit and npm run build pass
+  with 0 errors, and dist/icon.png is in the build. I loaded the build in
+  headless Chrome: no JS errors, and the Title Screen appears. I haven't played
+  through to Phase 3, so the slam smoothness, punch, dance, boss death and
+  chicken walk are untested in-game. Please play it once.
+
+  1. Freeze on the first ground slam
+  - Cause: the first slam drew the crack texture on a 512px canvas, created the
+    debris meshes and compiled their shaders, and created some particle
+    materials, all in that one frame.
+  - Fix: at startup the game now pre-creates the crack and smoke textures, every
+    pool (shockwave rings, sparks, wind streaks, crack decals, 40 debris
+    pieces, 48 smoke puffs, 260 particles) and the slam/death/punch particle
+    materials. It runs a one-off renderer.compile plus a throwaway render with
+    the hidden boss and human included, then hides it all. After that the slam
+    only moves and shows existing objects. The point light was already created
+    at startup.
+  - Lighter: debris is down to 12–16 pieces and no longer casts shadows.
+
+  2. Icon: icon.png was at the project root and untracked; I moved it to
+  public/icon.png. index.html now has <link rel="icon" type="image/png" 
+  href="./icon.png" /> in place of the old inline SVG.
+
+  3. Space button and WASD while eating: already done in 42be0bb.
+
+  4. Human form
+  - Punch: the arm cocks back for 0.07 s with the shoulders turning away, then
+    snaps out at full force. The whole punch takes 0.30 s, under the 0.32 s
+    cooldown, and fists still alternate.
+  - Gameplay change you should know about: damage now lands when the fist
+    reaches full extension, about 0.1 s after the click, not on the click
+    itself. Otherwise the boss would take damage before the fist moved.
+  - Victory dance: hops that kick alternate legs, hard hip wiggle, both arms
+    waving overhead out of sync, head bobbing, and a spin with a fist pump every
+    fourth bar.
+
+  5. Boss death: the boss glows red and flickers like a short circuit. It now
+  topples straight backwards to 90° in 0.4 s; before it slowly tilted about 86°
+  over 0.7 s. On landing there's a small bounce, a thud, a dust ring and a
+  camera shake. Grey/black smoke keeps rising from the body for the whole
+  victory scene, drawn only from the pre-created pool. Restart clears the red
+  colour.
+
+  6. Chicken walk: the wings swing forward and back opposite each other like
+  marching arms, and the body sways side to side more. When running, the wing
+  swing is smaller because they're flapping. The swing settles back in every
+  other state.
+
+  I didn't touch the caterpillar animation, the 3 phases, the 4 chickens, the 14
+  sounds, the loading bar or Restart, and base: './' is still in
+  vite.config.ts.
+
+  ⚠️ Before asking for a commit and push, run /export 
+  ai-logs/claude-kit-1217-07.txt. That file already exists from the last commit,
+  so this export will overwrite it. If you'd rather keep the old one, use a new
+  name such as claude-kit-1217-08.txt.
+
+✻ Baked for 5m 53s · done 10:45 AM
+
+> /export ai-logs/claude-kit-1217-07.txt                                        
+  ⎿  Couldn't export conversation: the file already exists · run /export to
+     overwrite it

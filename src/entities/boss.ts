@@ -40,8 +40,12 @@ export class Boss {
   private readonly coneFill: VisionZone;
   private readonly circleFill: VisionZone;
   /** Own (cloned) materials so the hit flash doesn't tint other models sharing the palette. */
-  private readonly flashMats: { m: THREE.MeshStandardMaterial; base: THREE.Color }[] = [];
+  private readonly flashMats: { m: THREE.MeshStandardMaterial; base: THREE.Color; col: THREE.Color }[] = [];
   private hitFlash = 0;
+  /** Session 13: 0..1 red-hot "shorted out" tint once defeated. */
+  private overheat = 0;
+  private fallImpact = false;
+  private fallImpactPending = false;
 
   constructor() {
     const B = CONFIG.boss;
@@ -55,7 +59,7 @@ export class Boss {
       if (!src.isMeshStandardMaterial) return;
       const m = src.clone();
       mesh.material = m;
-      this.flashMats.push({ m, base: m.emissive.clone() });
+      this.flashMats.push({ m, base: m.emissive.clone(), col: m.color.clone() });
     });
     // telegraphs live in world units, so undo the root scale
     this.cone = new VisionZone(B.sweepRange / B.scale, B.sweepHalfAngle, 0xff2020, 0.3, 0.5);
@@ -93,6 +97,8 @@ export class Boss {
     this.push = { x: 0, z: 0 };
     this.flinch = 0;
     this.hitFlash = 0;
+    this.overheat = 0;
+    this.fallImpact = this.fallImpactPending = false;
     this.applyFlash(0);
     this.model.root.rotation.set(0, 0, 0);
   }
@@ -103,11 +109,33 @@ export class Boss {
     return 1 - (1 - k) * (1 - k);
   }
 
+  /** Hit flash (white, `v`) layered with the defeated red-hot overheat tint (uniform changes only — no recompiles). */
   private applyFlash(v: number): void {
-    for (const { m, base } of this.flashMats) {
-      m.emissive.setRGB(base.r + (1 - base.r) * v, base.g + (1 - base.g) * v, base.b + (1 - base.b) * v);
-      m.emissiveIntensity = 1 + v * 1.5;
+    const h = this.overheat;
+    // flickering like a shorted circuit
+    const fl = h > 0 ? 0.8 + Math.random() * 0.35 : 1;
+    for (const { m, base, col } of this.flashMats) {
+      const er = base.r + (1 - base.r) * v;
+      const eg = base.g + (1 - base.g) * v;
+      const eb = base.b + (1 - base.b) * v;
+      m.emissive.setRGB(er + (0.95 - er) * h * fl, eg + (0.06 - eg) * h, eb + (0.02 - eb) * h);
+      m.emissiveIntensity = 1 + v * 1.5 + h * 0.6 * fl;
+      m.color.setRGB(col.r + (1 - col.r) * h * 0.75, col.g * (1 - h * 0.8), col.b * (1 - h * 0.85));
     }
+  }
+
+  /** Session 13: true once, on the frame the defeated boss slams into the ground. */
+  takeFallImpact(): boolean {
+    const v = this.fallImpactPending;
+    this.fallImpactPending = false;
+    return v;
+  }
+
+  /** Session 13: world point roughly along the fallen body (for the rising smoke). */
+  bodyPointWorld(out: THREE.Vector3, k: number): THREE.Vector3 {
+    // fallen backwards: the body lies behind `pos`, opposite the facing direction
+    const len = 2.6 * CONFIG.boss.scale * 0.5;
+    return out.set(this.pos.x - Math.sin(this.yaw) * len * k, 0.45 + Math.random() * 0.3, this.pos.z - Math.cos(this.yaw) * len * k);
   }
 
   /** Appear and start powering up. */
@@ -294,7 +322,8 @@ export class Boss {
     m.legL.rotation.x += (swing * 0.55 - m.legL.rotation.x) * Math.min(1, dt * 16);
     m.legR.rotation.x += (-swing * 0.55 - m.legR.rotation.x) * Math.min(1, dt * 16);
     this.flinch = Math.max(0, this.flinch - dt * 6);
-    if (this.hitFlash > 0) {
+    if (this.state === 'defeated') this.overheat = Math.min(1, this.overheat + dt * 7);
+    if (this.hitFlash > 0 || this.overheat > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 9);
       this.applyFlash(this.hitFlash > 0.5 ? 1 : this.hitFlash * 2);
     }
@@ -372,8 +401,10 @@ export class Boss {
         break;
       }
       case 'defeated':
-        armL = armR = -0.3;
-        lean = 0.9;
+        // thrown backwards: arms fling up, back arched
+        armL = -2.3;
+        armR = -2.0;
+        lean = -0.2;
         y = 0.9;
         twist = roll = headY = headZ = 0;
         break;
@@ -417,5 +448,17 @@ export class Boss {
   private sync(): void {
     this.model.root.position.set(this.pos.x, 0, this.pos.z);
     this.model.root.rotation.y = this.yaw;
+    if (this.state === 'defeated') {
+      // Session 13: topples straight over (accelerating like a falling tree), slams flat, small bounce
+      const T = 0.4;
+      const t = this.timer;
+      const k = Math.min(1, (t / T) * (t / T));
+      if (t >= T && !this.fallImpact) {
+        this.fallImpact = true;
+        this.fallImpactPending = true;
+      }
+      const bounce = t > T ? Math.sin(Math.min(1, (t - T) / 0.22) * Math.PI) * 0.1 : 0;
+      this.model.root.rotation.set(-(Math.PI / 2) * k + bounce, this.yaw, 0.16 * k, 'YXZ');
+    } else this.model.root.rotation.order = 'XYZ';
   }
 }

@@ -47,6 +47,21 @@ interface Streak {
   maxLife: number;
 }
 
+/** Session 13: pooled smoke puff (soft sprite) — the shorted-out boss smoking on the ground. */
+interface Smoke {
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  vel: THREE.Vector3;
+  life: number;
+  maxLife: number;
+  size: number;
+  grow: number;
+  opacity: number;
+}
+
+/** Pool sizes created up front by prewarm() so nothing is allocated mid-fight. */
+const POOL = { waves: 24, bolts: 48, streaks: 32, cracks: 3, debris: 40, smoke: 48 };
+
 interface Bolt {
   line: THREE.Line;
   mat: THREE.LineBasicMaterial;
@@ -95,6 +110,9 @@ export class Effects {
   private readonly bolts: Bolt[] = [];
   private readonly streakPool: Streak[] = [];
   private readonly streaks: Streak[] = [];
+  private smokeTex: THREE.CanvasTexture | null = null;
+  private readonly smokePool: Smoke[] = [];
+  private readonly smokes: Smoke[] = [];
   private readonly tmp = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -133,7 +151,7 @@ export class Effects {
     const gy = at.y;
     this.crack(at.x, gy, at.z, radius * 2.15);
     // debris: arcs up and out, bounces, then crumbles away
-    const n = 12 + Math.floor(Math.random() * 7);
+    const n = 12 + Math.floor(Math.random() * 5);
     for (let i = 0; i < n; i++) {
       const d = this.debrisPool.pop() ?? this.makeDebris();
       const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
@@ -181,6 +199,112 @@ export class Effects {
     w.mesh.visible = w.delay <= 0;
     this.waves.push(w);
     this.applyWave(w, 0);
+  }
+
+  /**
+   * Session 13: build every pool + the crack / smoke canvas textures at startup, then make it all visible for a
+   * single `compile()` (shader programs) and upload the textures, then hide it again. After this, the first
+   * boss ground slam / death smoke only moves and shows already-existing objects — no new CanvasTexture,
+   * Material, Geometry or light mid-fight, so no shader-compile / texture-upload hitch.
+   */
+  prewarm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, extra: () => void = () => {}, done: () => void = () => {}): void {
+    this.crackTex ??= buildCrackTextures();
+    this.smokeTex ??= buildSmokeTexture();
+    while (this.wavePool.length < POOL.waves) this.wavePool.push(this.makeWave());
+    while (this.boltPool.length < POOL.bolts) this.boltPool.push(this.makeBolt());
+    while (this.streakPool.length < POOL.streaks) this.streakPool.push(this.makeStreak());
+    while (this.crackPool.length < POOL.cracks) this.crackPool.push(this.makeCrack());
+    while (this.debrisPool.length < POOL.debris) this.debrisPool.push(this.makeDebris());
+    while (this.smokePool.length < POOL.smoke) this.smokePool.push(this.makeSmoke());
+    // show everything once (every debris geometry × material combo, ring + disc waves) in front of the camera
+    const front = new THREE.Vector3(0, 0, -4).applyQuaternion(camera.quaternion).add(camera.position);
+    const shown: THREE.Object3D[] = [];
+    const show = (o: THREE.Object3D) => {
+      o.position.copy(front);
+      o.visible = true;
+      shown.push(o);
+    };
+    this.wavePool.forEach((w, i) => {
+      w.mesh.geometry = i % 2 ? this.discGeo : this.ringGeo;
+      w.mat.opacity = 0.001;
+      show(w.mesh);
+    });
+    this.debrisPool.forEach((d, i) => {
+      d.mesh.geometry = this.debrisGeos[i % this.debrisGeos.length];
+      d.mesh.material = this.debrisMats[Math.floor(i / this.debrisGeos.length) % this.debrisMats.length];
+      d.mesh.scale.setScalar(0.001);
+      show(d.mesh);
+    });
+    for (const c of this.crackPool) show(c.root);
+    for (const b of this.boltPool) show(b.line);
+    for (const s of this.streakPool) show(s.line);
+    for (const m of this.smokePool) {
+      m.mat.opacity = 0.001;
+      show(m.sprite);
+    }
+    this.flashLight.intensity = 0.0001;
+    extra();
+    renderer.compile(scene, camera);
+    renderer.initTexture(this.crackTex.dark);
+    renderer.initTexture(this.crackTex.glow);
+    renderer.initTexture(this.smokeTex);
+    // one real (throwaway) render so shadow-pass + per-object state is warmed too; the next frame overwrites it
+    renderer.render(scene, camera);
+    for (const o of shown) o.visible = false;
+    this.flashLight.intensity = 0;
+    done();
+  }
+
+  /**
+   * Session 13: one grey / black smoke puff rising from `at` (shorted-out boss). Pooled sprites only —
+   * when the pool is empty the puff is skipped rather than allocated.
+   */
+  smoke(at: THREE.Vector3, size = 0.5, dark = 0.5): void {
+    const m = this.smokePool.pop();
+    if (!m) return;
+    m.sprite.position.set(at.x + (Math.random() - 0.5) * 0.3, at.y, at.z + (Math.random() - 0.5) * 0.3);
+    m.vel.set((Math.random() - 0.5) * 0.5, 1.4 + Math.random() * 1.1, (Math.random() - 0.5) * 0.5);
+    m.maxLife = m.life = 1.6 + Math.random() * 1.0;
+    m.size = size * (0.7 + Math.random() * 0.6);
+    m.grow = 2.6 + Math.random() * 1.4;
+    const g = 0.08 + (1 - dark) * 0.35 + Math.random() * 0.12;
+    m.mat.color.setRGB(g, g, g * 1.03);
+    m.mat.rotation = Math.random() * Math.PI * 2;
+    m.opacity = 0.55 + Math.random() * 0.25;
+    m.mat.opacity = 0;
+    m.sprite.scale.setScalar(m.size);
+    m.sprite.visible = true;
+    this.smokes.push(m);
+  }
+
+  private makeSmoke(): Smoke {
+    const mat = new THREE.SpriteMaterial({ map: this.smokeTex ?? (this.smokeTex = buildSmokeTexture()), transparent: true, depthWrite: false, opacity: 0 });
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    sprite.renderOrder = 4;
+    this.scene.add(sprite);
+    return { sprite, mat, vel: new THREE.Vector3(), life: 0, maxLife: 1, size: 1, grow: 3, opacity: 0.6 };
+  }
+
+  private updateSmoke(dt: number): void {
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const m = this.smokes[i];
+      m.life -= dt;
+      if (m.life <= 0) {
+        m.sprite.visible = false;
+        this.smokes.splice(i, 1);
+        this.smokePool.push(m);
+        continue;
+      }
+      const t = 1 - m.life / m.maxLife;
+      m.vel.multiplyScalar(Math.exp(-0.8 * dt));
+      m.vel.y += 0.25 * dt; // keeps billowing up
+      m.sprite.position.addScaledVector(m.vel, dt);
+      m.sprite.scale.setScalar(m.size * (1 + (m.grow - 1) * (1 - (1 - t) * (1 - t))));
+      m.mat.rotation += dt * 0.4;
+      // quick fade-in, long fade-out
+      m.mat.opacity = m.opacity * Math.min(1, t / 0.12) * (1 - t) * (1 - t * 0.3);
+    }
   }
 
   /** A cluster of electric sparks (short jagged bolts) bursting from `at`. */
@@ -275,6 +399,7 @@ export class Effects {
       this.placeStreak(s);
     }
     this.updateSlam(dt);
+    this.updateSmoke(dt);
   }
 
   private updateSlam(dt: number): void {
@@ -372,7 +497,9 @@ export class Effects {
 
   private makeDebris(): Debris {
     const mesh = new THREE.Mesh(this.debrisGeos[0], this.debrisMats[0]);
-    mesh.castShadow = true;
+    // Session 13: no shadow casting (keeps the slam frame light — the crack decal grounds them anyway)
+    mesh.castShadow = false;
+    mesh.visible = false;
     this.scene.add(mesh);
     return { mesh, vel: new THREE.Vector3(), spin: new THREE.Vector3(), size: 0.1, life: 0, maxLife: 1, groundY: 0, bounces: 0 };
   }
@@ -399,6 +526,11 @@ export class Effects {
       this.streakPool.push(s);
     }
     this.streaks.length = 0;
+    for (const m of this.smokes) {
+      m.sprite.visible = false;
+      this.smokePool.push(m);
+    }
+    this.smokes.length = 0;
     this.waves.length = 0;
     this.bolts.length = 0;
     this.cracks.length = 0;
@@ -578,4 +710,29 @@ function buildCrackTextures(): { dark: THREE.CanvasTexture; glow: THREE.CanvasTe
     t.anisotropy = 4;
   }
   return { dark, glow };
+}
+
+/** Session 13: soft round puff (white, tinted per sprite) for the boss smoke — built once at prewarm. */
+function buildSmokeTexture(): THREE.CanvasTexture {
+  const S = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  // a few overlapping blobs so the puff isn't a perfect circle
+  for (const [x, y, r] of [
+    [32, 32, 30],
+    [24, 28, 18],
+    [40, 26, 17],
+    [34, 40, 18],
+  ] as const) {
+    const grd = g.createRadialGradient(x, y, 0, x, y, r);
+    grd.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grd.addColorStop(0.6, 'rgba(255,255,255,0.22)');
+    grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, S, S);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

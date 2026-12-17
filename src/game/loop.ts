@@ -90,6 +90,8 @@ export class Game {
   private shake = 0;
   /** Session 12: sustained rumble (boss ground slam) — keeps the shake up and eases it out over its duration. */
   private rumbleT = 0;
+  /** Session 13: fractional smoke puffs owed (defeated boss). */
+  private smokeAcc = 0;
   private rumbleDur = 1;
   private rumbleAmp = 0;
   private readonly shakeOff = new THREE.Vector3();
@@ -198,7 +200,39 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.canPause()) this.setPaused(true);
     });
+    this.prewarm();
     this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  /**
+   * Session 13: build every pooled slam / death / punch effect up front and compile their shaders (plus the
+   * still-hidden boss + human) once at startup, so the first ground slam doesn't hitch.
+   */
+  private prewarm(): void {
+    const P: [number, boolean][] = [
+      // slam dust / chunks
+      [0x9a6a3f, false], [0xfff4dc, true], [0xc9a77c, true], [0xe3cfae, true],
+      // punch puff, boss death + victory confetti / motes
+      [0xf4f1ea, true], [0x9ff7ff, false], [0xffffff, false], [0xff7a3c, false], [0xff3020, false],
+      [0xf7a440, false], [0xffe680, false], [0xf59ab0, false], [0xb58cf0, false], [0xffd54a, true], [0xfff6c8, true],
+      [0x6b5a4a, true], [0x8a7a68, true],
+    ];
+    const front = new THREE.Vector3(0, 0, -4).applyQuaternion(this.camera.quaternion).add(this.camera.position);
+    let shown: THREE.Object3D[] = [];
+    const hidden = [this.boss.object, this.human.object].filter((o) => !o.visible);
+    this.effects.prewarm(
+      this.renderer,
+      this.scene,
+      this.camera,
+      () => {
+        shown = this.particles.prewarm(P, 260, front);
+        for (const o of hidden) o.visible = true;
+      },
+      () => {
+        for (const o of shown) o.visible = false;
+        for (const o of hidden) o.visible = false;
+      },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1196,7 +1230,11 @@ export class Game {
     pushOutOfCircle(this.human.pos, H.radius, boss.pos, CONFIG.boss.radius);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.human.pos, H.radius, o.pos, o.r);
 
-    if (this.input.consumeClicks() > 0 && this.human.tryPunch()) {
+    // Session 13: click starts the wind-up; the hit resolves when the fist snaps out (Anticipation -> Punch!)
+    if (this.input.consumeClicks() > 0) this.human.tryPunch();
+    const fist = this.human.takePunchExtend(this.tmpV);
+    if (fist) {
+      this.punchFx(fist);
       const d = dist2D(this.human.pos, boss.pos);
       if (boss.alive && d - CONFIG.boss.radius < H.punchRange) {
         const crit = boss.vulnerable;
@@ -1204,8 +1242,6 @@ export class Game {
         if (dmg > 0) this.onPunchLanded(dmg, crit);
       } else sfx.whiff();
     }
-    const fist = this.human.takePunchExtend(this.tmpV);
-    if (fist) this.punchFx(fist);
 
     const ev = this.updateEnemies(dt);
     if (this.phase !== 'playing') return;
@@ -1757,6 +1793,7 @@ export class Game {
     this.hitStop(0.1);
     this.addShake(0.3);
     this.winBoomDone = false;
+    this.smokeAcc = 0;
     const chest = this.boss.chestWorld(this.tmpV);
     this.effects.sparks(chest, 14, 1.4);
     this.particles.burst(chest, { count: 18, color: 0x9ff7ff, speed: 4.5, up: 3, size: 0.05, life: 0.6, gravity: 5 });
@@ -1769,7 +1806,21 @@ export class Game {
     const t = this.phaseTime;
     this.updateEnemies(dt);
     const b = this.boss;
-    b.object.rotation.x = -Math.min(1, t / 0.7) * Math.PI * 0.48;
+    // Session 13: the red-hot boss topples (Boss.sync) and slams flat → thud, dust ring, shake
+    if (b.takeFallImpact()) {
+      sfx.impact();
+      this.addShake(0.22);
+      const g = b.bodyPointWorld(this.tmpV2, 0.6).setY(0.1);
+      this.effects.wave(g, { color: 0xe3cfae, from: 0.5, to: 5, life: 0.55, opacity: 0.7 });
+      this.particles.burst(g, { count: 14, color: 0xc9a77c, speed: 4.5, up: 0.8, size: 0.2, grow: 3.5, life: 0.9, translucent: true, gravity: -0.4, drag: 2.6 });
+      this.particles.burst(g, { count: 10, color: 0x9a6a3f, speed: 3.5, up: 2.4, size: 0.08, life: 0.7 });
+    }
+    // continuous grey / black smoke billowing off the shorted-out machine (pooled sprites)
+    this.smokeAcc += dt * (t < 2 ? 16 : 10);
+    while (this.smokeAcc >= 1) {
+      this.smokeAcc -= 1;
+      this.effects.smoke(b.bodyPointWorld(this.tmpV2, Math.random()), 0.55 + Math.random() * 0.4, Math.random());
+    }
     if (Math.random() < dt * 8) {
       const colors = [0xf7a440, 0xffe680, 0xf59ab0, 0xb58cf0, 0x9ff7ff];
       this.particles.burst(this.tmpV.set(this.human.pos.x + (Math.random() - 0.5) * 6, 2 + Math.random() * 2, this.human.pos.z + (Math.random() - 0.5) * 6), {
@@ -1783,7 +1834,7 @@ export class Game {
       });
     }
     if (Math.random() < dt * 4) {
-      this.particles.burst(this.tmpV.set(b.pos.x, 2.6, b.pos.z), { count: 3, color: 0xff3020, speed: 2, up: 3, size: 0.05, life: 0.6 });
+      this.particles.burst(b.bodyPointWorld(this.tmpV, Math.random()), { count: 3, color: 0xff3020, speed: 2, up: 3, size: 0.05, life: 0.6 });
     }
     // the AI shorts out: crackling sparks, then a final blow-out
     if (t < 2.2 && Math.random() < dt * 18) {

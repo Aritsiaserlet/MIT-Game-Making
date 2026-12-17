@@ -734,16 +734,25 @@ export class Chicken {
       m.head.position.z = 0.4 + Math.sin(w * 2) * (running ? 0.09 : 0.07);
       m.head.rotation.x = Math.sin(w * 2 + 0.6) * 0.12 + (running ? 0.12 : 0);
       if (locomotion) {
-        // waddle: roll onto the planted foot, lean forward when running
-        m.bodyPivot.rotation.z = Math.sin(w) * (running ? 0.07 : 0.11);
+        // waddle: roll onto the planted foot, lean forward when running (Session 13: bigger, goofier sway)
+        m.bodyPivot.rotation.z = Math.sin(w) * (running ? 0.09 : 0.17);
         m.bodyPivot.rotation.x = running ? 0.22 : 0.04;
         m.bodyPivot.rotation.y = Math.sin(w) * 0.06;
       }
-      const flap = running ? Math.sin(w * 3) * 0.7 : st === 'circle' ? 0.25 + Math.sin(w * 2) * 0.2 : Math.sin(w) * 0.08;
+      const flap = running ? Math.sin(w * 3) * 0.7 : st === 'circle' ? 0.25 + Math.sin(w * 2) * 0.2 : 0.22 + Math.abs(Math.sin(w)) * 0.12;
       m.wingL.rotation.z = flap;
       m.wingR.rotation.z = -flap;
+      // Session 13: silly marching "arms" — the wings swing forward / back opposite each other (and opposite
+      // the legs) like a proud little power-walk; smaller while sprinting since the wings are flapping then
+      const armSwing = Math.sin(w) * (running ? 0.45 : 1.0);
+      m.wingL.rotation.x = -armSwing;
+      m.wingR.rotation.x = armSwing;
     } else {
       m.legL.rotation.x = m.legR.rotation.x = 0;
+      // let the marching wing swing settle back (other states only drive rotation.z)
+      const settle = Math.exp(-12 * dt);
+      m.wingL.rotation.x *= settle;
+      m.wingR.rotation.x *= settle;
       if (st !== 'windup' && st !== 'lunge' && st !== 'dazed') m.bodyPivot.position.y = 0;
       if (st !== 'windup' && st !== 'lunge') m.head.position.z += (0.4 - m.head.position.z) * Math.min(1, dt * 12);
       if (locomotion) {

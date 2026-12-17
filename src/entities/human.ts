@@ -8,6 +8,9 @@ import type { Input } from '../game/input';
  * Phase 3 player form: the scientist, restored. Locks on to the boss —
  * W/S approach/retreat, A/D circle-strafe, Left-Click punches.
  */
+/** Session 13 punch timeline (s): cock the arm back, snap out, hold the extension, recover to guard. */
+const PUNCH = { windup: 0.07, snap: 0.06, hold: 0.05, recover: 0.12, total: 0.3 };
+
 export class HumanPlayer {
   readonly model: HumanModel;
   readonly pos: P2 = { x: 0, z: 0 };
@@ -146,9 +149,9 @@ export class HumanPlayer {
    *   slow breathing in the chest, weight shifting foot to foot, fists rolling a little in the guard.
    * - Move: lean into the direction of travel (forward / back-pedal / strafe), a bob on every footfall,
    *   opposite arm + leg swing with shoulder counter-rotation, all scaled by the real speed.
-   * - Punch: short chamber → snap: shoulders + hips twist hard into the punch, the arm drives out straight,
+   * - Punch: ~0.07 s wind-up (arm cocks back, shoulders turn away) → snap: shoulders + hips twist hard into the punch, the arm drives out straight,
    *   the rear leg pushes off, the body drops and steps in; left / right alternate.
-   * - Victory: crouch → explosive jump with both fists thrown up → land and absorb, every third jump a spin.
+   * - Victory: goofy dance — alternating-leg kicks, hip wiggle, noodle arms waving overhead, a spin every 4th bar.
    */
   animate(dt: number): void {
     const m = this.model;
@@ -179,36 +182,40 @@ export class HumanPlayer {
     const breath = Math.sin(g * 1.7);
     const shift = Math.sin(g * 1.3) * still;
 
-    // ---- punch: chamber (pull back) → snap out → hold → recover ----
-    this.punchT = Math.max(0, this.punchT - dt * 5.2);
+    // ---- punch (Session 13): wind-up — arm cocks back ~0.07 s — then snaps out full force, holds, recovers ----
+    this.punchT = Math.max(0, this.punchT - dt / PUNCH.total);
     let ext = 0;
+    let chamber = 0;
     if (this.punchT > 0) {
-      const u = 1 - this.punchT;
-      if (u < 0.12) ext = -0.3 * (u / 0.12);
-      else if (u < 0.32) {
-        const k = (u - 0.12) / 0.2;
-        ext = -0.3 + 1.3 * (1 - (1 - k) * (1 - k));
-      } else if (u < 0.45) ext = 1;
+      const tt = (1 - this.punchT) * PUNCH.total;
+      const snapEnd = PUNCH.windup + PUNCH.snap;
+      if (tt < PUNCH.windup) {
+        const k = tt / PUNCH.windup;
+        chamber = 1 - (1 - k) * (1 - k);
+      } else if (tt < snapEnd) {
+        const k = (tt - PUNCH.windup) / PUNCH.snap;
+        chamber = 1 - k;
+        ext = 1 - (1 - k) * (1 - k) * (1 - k);
+      } else if (tt < snapEnd + PUNCH.hold) ext = 1;
       else {
-        const k = (u - 0.45) / 0.55;
+        const k = Math.min(1, (tt - snapEnd - PUNCH.hold) / (PUNCH.total - snapEnd - PUNCH.hold));
         ext = 1 - k * k * (3 - 2 * k);
       }
-      if (u >= 0.3 && !this.punchExtended) {
+      if (tt >= PUNCH.windup + PUNCH.snap * 0.75 && !this.punchExtended) {
         this.punchExtended = true;
         this.punchExtendPending = true;
       }
     }
     const jab = Math.max(0, ext);
-    const chamber = Math.max(0, -ext) / 0.3;
-    const dir = this.punchArm === 1 ? 1 : -1; // +1 right hand (twists +Y), -1 left hand
+        const dir = this.punchArm === 1 ? 1 : -1; // +1 right hand (twists +Y), -1 left hand
     const l = this.punchArm === 0 ? jab : 0;
     const r = this.punchArm === 1 ? jab : 0;
 
     // ---- torso: stance twist + run counter-rotation + punch twist; lean with travel ----
     const stanceTwist = -0.18 * still; // left (lead) shoulder forward
-    m.torso.rotation.y = stanceTwist - s * 0.22 + dir * (jab * 0.75 - chamber * 0.25);
+    m.torso.rotation.y = stanceTwist - s * 0.22 + dir * (jab * 0.8 - chamber * 0.45);
     m.torso.rotation.x =
-      0.1 + this.leanF * 0.2 * (1 - strafe) + run * 0.06 + breath * 0.025 * still + jab * 0.22 - this.hurtT * 0.4 + bounce * 0.03;
+      0.1 + this.leanF * 0.2 * (1 - strafe) + run * 0.06 + breath * 0.025 * still + jab * 0.22 - chamber * 0.1 - this.hurtT * 0.4 + bounce * 0.03;
     m.torso.rotation.z = -this.leanS * 0.16 + shift * 0.05 + Math.sin(this.walkPhase * 2) * 0.03 * run + dir * jab * 0.06;
     let ty = 0.85 - 0.05 + bounce * 0.05 + footfall * 0.08 * run - (1 - footfall) * 0.02 * run - jab * 0.06 + breath * 0.006;
     // head stays on the target: counter the twist, look slightly up against the lean
@@ -237,8 +244,8 @@ export class HumanPlayer {
     const armRun = (base: number) => base + run * 0.45; // fists drop a little at full sprint
     const punchArmX = -1.62; // straight out at shoulder height
     // the non-punching hand tucks in tight to the chin
-    let aLx = armRun(guardL) - s * pump - r * 0.15 - (dir < 0 ? chamber * -0.15 : 0);
-    let aRx = armRun(guardR) + s * pump - l * 0.15 - (dir > 0 ? chamber * -0.15 : 0);
+    let aLx = armRun(guardL) - s * pump - r * 0.15 + (dir < 0 ? chamber * 0.6 : 0);
+    let aRx = armRun(guardR) + s * pump - l * 0.15 + (dir > 0 ? chamber * 0.6 : 0);
     aLx += (punchArmX - aLx) * l;
     aRx += (punchArmX - aRx) * r;
     m.armL.rotation.set(aLx, 0, 0.12 * (1 - l) + l * -0.08);
@@ -247,50 +254,41 @@ export class HumanPlayer {
     m.armR.position.z = r * 0.4;
     // elbows: tucked guard, deeper bend while pumping, snap straight on the punch
     const tuckBase = 1.2 + bounce * 0.1 + run * 0.15;
-    if (m.elbowL) m.elbowL.rotation.x = (tuckBase + Math.max(0, s) * 0.25 + (dir < 0 ? chamber * 0.2 : r * 0.15)) * (1 - l) + 0.05;
-    if (m.elbowR) m.elbowR.rotation.x = (tuckBase + Math.max(0, -s) * 0.25 + (dir > 0 ? chamber * 0.2 : l * 0.15)) * (1 - r) + 0.05;
+    if (m.elbowL) m.elbowL.rotation.x = (tuckBase + Math.max(0, s) * 0.25 + (dir < 0 ? chamber * 0.45 : r * 0.15)) * (1 - l) + 0.05;
+    if (m.elbowR) m.elbowR.rotation.x = (tuckBase + Math.max(0, -s) * 0.25 + (dir > 0 ? chamber * 0.45 : l * 0.15)) * (1 - r) + 0.05;
 
-    // ---- victory: crouch → jump → land, fists thrown up, a spin every third jump ----
+    // ---- victory (Session 13): goofy "I won!" dance — alternating-leg hops, wild hip wiggle, arms waving
+    // overhead like noodles, head bobbing to the beat; every 4th bar a cheeky spin with a fist pump ----
     let jump = 0;
     let spin = 0;
     if (this.cheer) {
       this.cheerT += dt;
-      const period = 0.95;
-      const n = Math.floor(this.cheerT / period);
-      const p = (this.cheerT % period) / period;
-      let crouch = 0;
-      let air = 0;
-      if (p < 0.22) crouch = Math.sin((p / 0.22) * Math.PI * 0.5);
-      else if (p < 0.78) {
-        const k = (p - 0.22) / 0.56;
-        air = 4 * k * (1 - k);
-        crouch = Math.max(0, 1 - k * 6);
-      } else crouch = Math.sin(((p - 0.78) / 0.22) * Math.PI) * 0.7;
-      const up = p >= 0.22 && p < 0.78 ? 1 : 0;
-      const reachUp = up * Math.min(1, (p - 0.22) / 0.12);
-      jump = air * 0.75;
-      ty = 0.85 - crouch * 0.18;
-      if (n % 3 === 2 && up) spin = ((p - 0.22) / 0.56) * Math.PI * 2;
-      // alternate: both fists up / one big fist pump
-      const both = n % 2 === 0;
-      const down = 0.55; // arms swung back during the crouch
-      m.armL.rotation.set(down * crouch * (1 - reachUp) + -2.95 * reachUp, 0, 0.25 * reachUp);
-      m.armR.rotation.set(
-        down * crouch * (1 - reachUp) + (both ? -2.95 : -1.0) * reachUp,
-        0,
-        -0.25 * reachUp,
-      );
+      const ct = this.cheerT;
+      const beat = ct * Math.PI * 2 * 2.4; // ~2.4 hops / s
+      const hop = Math.abs(Math.sin(beat * 0.5)); // a hop per beat
+      const side = Math.sin(beat * 0.5) >= 0 ? 1 : -1; // which leg kicks this hop
+      const wiggle = Math.sin(beat); // hips: twice per hop
+      const wave = Math.sin(ct * 7.5);
+      const bar = Math.floor(ct / 1.7);
+      const spinning = bar % 4 === 3;
+      if (spinning) spin = ((ct % 1.7) / 1.7) * Math.PI * 2;
+      jump = hop * 0.32;
+      ty = 0.85 - (1 - hop) * 0.1;
+      // arms: both up and waving side to side, out of phase (noodle arms); spin bar = one fist pumping
+      m.armL.rotation.set(-2.7 + wave * 0.25, 0, 0.45 + wave * 0.55);
+      m.armR.rotation.set(spinning ? -2.9 + Math.abs(Math.sin(ct * 14)) * 0.5 : -2.7 - wave * 0.25, 0, -0.45 + wave * 0.55);
       m.armL.position.z = m.armR.position.z = 0;
       if (m.elbowL && m.elbowR) {
-        m.elbowL.rotation.x = 0.25 + crouch * 0.3 + Math.sin(this.cheerT * 18) * 0.12 * reachUp;
-        m.elbowR.rotation.x = both ? m.elbowL.rotation.x : 1.6 * reachUp + 0.3 * crouch;
+        m.elbowL.rotation.x = 0.5 + Math.sin(ct * 15) * 0.45;
+        m.elbowR.rotation.x = spinning ? 1.2 : 0.5 + Math.sin(ct * 15 + Math.PI) * 0.45;
       }
-      m.torso.rotation.set(crouch * 0.3 - air * 0.18, both ? 0 : 0.2 * reachUp, Math.sin(this.cheerT * 7) * 0.05);
-      m.head.rotation.set(-0.3 * air - crouch * 0.1, 0, 0);
-      // knees: deep bend in the crouch, tucked mid-air, near-straight at take-off
-      const tuck = Math.sin(Math.min(1, air * 1.2) * Math.PI * 0.5) * 0.35;
-      m.legL.rotation.set(-crouch * 0.55 - tuck, 0, 0.1);
-      m.legR.rotation.set(-crouch * 0.45 - tuck * 0.6 + up * 0.25, 0, -0.1);
+      // hips sway hard: torso rolls + twists against the hops, a little lean back between hops
+      m.torso.rotation.set(-0.08 + (1 - hop) * 0.12, wiggle * 0.35, wiggle * 0.28);
+      m.head.rotation.set(-0.2 + Math.sin(beat) * 0.18, -wiggle * 0.3, -wiggle * 0.35 + Math.sin(beat * 0.5) * 0.15);
+      // legs: the kicking leg flicks out forward + sideways while the other stays planted
+      const kick = hop;
+      m.legL.rotation.set(side > 0 ? -0.7 * kick : 0.1, 0, side > 0 ? 0.35 * kick : 0.06);
+      m.legR.rotation.set(side < 0 ? -0.7 * kick : 0.1, 0, side < 0 ? -0.35 * kick : -0.06);
     }
     m.torso.position.y = ty;
     const anim = this.down ? 'fall' : this.cheer ? 'celebrate' : this.punchT > 0 ? 'attack' : this.hurtT > 0.3 ? 'hit' : speed > 0.3 ? 'run' : 'idle';
@@ -305,7 +303,7 @@ export class HumanPlayer {
       return;
     }
     // punches step the whole body in toward the target (and rock back a touch in the chamber)
-    const step = jab * 0.2 - chamber * 0.04;
+    const step = jab * 0.22 - chamber * 0.07;
     m.root.position.x += fx * step;
     m.root.position.z += fz * step;
     m.root.rotation.set(0, this.yaw + spin, 0);
