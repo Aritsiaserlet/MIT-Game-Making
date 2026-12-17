@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { createChicken, type ChickenModel } from '../assets/modelFactory';
 import { CONFIG } from '../game/config';
-import { dampAngle, dist2D, inSector, pushOutOfCircle, wrapAngle, yawTo, type P2 } from '../game/collision';
+import { clamp, dampAngle, dist2D, inSector, pushOutOfCircle, wrapAngle, yawTo, type P2 } from '../game/collision';
 import { lineBlocked } from '../game/sight';
 import type { Cabbage } from './cabbage';
-import { VisionZone } from './visionZone';
 
 export type ChickenState =
   | 'patrol'
@@ -18,7 +17,9 @@ export type ChickenState =
   /** Phase 2 lunge attack: crouch + red ground warning -> straight-line dash -> dazed if it whiffs. */
   | 'windup'
   | 'lunge'
-  | 'dazed';
+  | 'dazed'
+  /** Phase 2 anti-mobbing: hostile and aware, but circling at a distance waiting for its turn to attack. */
+  | 'circle';
 export type ChickenEvent = 'alert' | 'grab' | 'lost' | 'windup' | 'lunge' | 'dazed' | null;
 
 export interface ChickenTarget {
@@ -29,8 +30,6 @@ export interface ChickenTarget {
   visible: boolean;
 }
 
-const COLOR_CALM = 0xffe066;
-const COLOR_ALERT = 0xff5a3c;
 const NO_TARGET: ChickenTarget = { pos: { x: 9999, z: 9999 }, visible: false, grabbable: false };
 
 /** Red ground strip pointing along the chicken's forward (+Z), showing where the lunge will go. */
@@ -92,7 +91,6 @@ function buildDizzyStars(): THREE.Group {
 /** Ground-level hunter: patrols rows, sees in a forward cone blocked by cabbages. */
 export class Chicken {
   readonly model: ChickenModel;
-  readonly zone: VisionZone;
   readonly pos: P2 = { x: 0, z: 0 };
   yaw = 0;
   state: ChickenState = 'patrol';
@@ -126,13 +124,20 @@ export class Chicken {
   lunger = false;
   /** Distance left in the current lunge. */
   private lungeLeft = 0;
+  /**
+   * Phase 2: permission to attack (chase / wind up / lunge), handed out by the Game so only a couple of
+   * chickens press the butterfly at once. Without it, an aware chicken circles at a distance instead.
+   */
+  attackToken = true;
+  /** Orbit direction while circling (+1 / -1), picked per chicken so they spread around you. */
+  private orbitDir = Math.random() < 0.5 ? 1 : -1;
   private readonly warn = buildLungeWarning();
   private readonly stars = buildDizzyStars();
 
   constructor(private readonly route: readonly P2[]) {
     this.model = createChicken();
-    this.zone = new VisionZone(CONFIG.chicken.visionRange, CONFIG.chicken.visionHalfAngle, COLOR_CALM);
-    this.model.root.add(this.zone.mesh, this.warn.group, this.stars);
+    // (Session 9: no vision-cone decal on the ground — the "!" label and lunge warning remain.)
+    this.model.root.add(this.warn.group, this.stars);
     this.reset();
   }
 
@@ -147,8 +152,19 @@ export class Chicken {
       this.state === 'grabbing' ||
       this.state === 'eating' ||
       this.state === 'windup' ||
-      this.state === 'lunge'
+      this.state === 'lunge' ||
+      this.state === 'circle'
     );
+  }
+
+  /** Actively attacking (uses one of the Game's attacker slots). */
+  get engaged(): boolean {
+    return this.state === 'chase' || this.state === 'windup' || this.state === 'lunge' || this.state === 'grabbing';
+  }
+
+  /** Aware of the butterfly but waiting for an attacker slot. */
+  get waitingForTurn(): boolean {
+    return this.state === 'alert' || this.state === 'circle';
   }
 
   reset(): void {
@@ -173,12 +189,11 @@ export class Chicken {
     this.hop = 0;
     this.lungeLeft = 0;
     this.lunger = false;
+    this.attackToken = true;
     this.warn.group.visible = false;
     this.stars.visible = false;
     this.model.root.rotation.set(0, 0, 0);
     this.setMindControl(true);
-    this.zone.mesh.visible = true;
-    this.zone.setColor(COLOR_CALM);
     this.model.head.rotation.set(0, 0, 0);
     this.model.bodyPivot.rotation.set(0, 0, 0);
     this.sync();
@@ -292,10 +307,18 @@ export class Chicken {
       }
       case 'alert': {
         this.yaw = dampAngle(this.yaw, yawTo(this.pos, target.pos), 12, dt);
-        if (this.timer > C.alertTime) this.setState('chase');
+        if (this.timer > C.alertTime) this.setState(this.lunger && !this.attackToken ? 'circle' : 'chase');
         break;
       }
+      case 'circle':
+        event = this.updateCircle(dt, target, cabbages);
+        break;
       case 'chase': {
+        if (this.lunger && !this.attackToken) {
+          // another chicken took the attacker slot: back off and wait
+          this.setState('circle');
+          break;
+        }
         if (this.canSee(target, cabbages, true)) {
           this.sightLost = 0;
           this.lastSeen = { ...target.pos };
@@ -316,7 +339,7 @@ export class Chicken {
           break;
         }
         this.walkTo(goal, C.chaseSpeed, dt, cabbages, 0.05);
-        if (target.grabbable && target.visible && dist2D(this.pos, target.pos) < C.grabRange) {
+        if (target.grabbable && target.visible && dist2D(this.pos, target.pos) < this.contactRange) {
           this.setState('grabbing');
           event = 'grab';
         } else if (this.sightLost > C.loseSightTime || (this.sightLost > 0 && dist2D(this.pos, this.lastSeen) < 0.3)) {
@@ -382,6 +405,55 @@ export class Chicken {
     this.sync();
     this.model.rig?.update(dt);
     return event;
+  }
+
+  /** Deadly body-contact range (Phase 2 uses the butterfly's smaller, fairer hitbox). */
+  private get contactRange(): number {
+    return this.lunger ? CONFIG.butterfly.contactRange : CONFIG.chicken.grabRange;
+  }
+
+  // ---- Phase 2 anti-mobbing: circle and wait -----------------------------------
+  /** Orbit the butterfly at a respectful distance, always facing it, until the Game grants an attack slot. */
+  private updateCircle(dt: number, target: ChickenTarget, cabbages: readonly Cabbage[]): ChickenEvent {
+    const S = CONFIG.butterfly.swarm;
+    if (!target.visible || !this.lunger) {
+      this.returnToRoute();
+      return null;
+    }
+    if (this.attackToken) {
+      this.lastSeen = { ...target.pos };
+      this.sightLost = 0;
+      this.setState('chase');
+      return null;
+    }
+    const dx = this.pos.x - target.pos.x;
+    const dz = this.pos.z - target.pos.z;
+    const d = Math.hypot(dx, dz) || 1;
+    const ux = dx / d;
+    const uz = dz / d;
+    // radial correction toward the ring + tangential drift around it
+    const radial = clamp((S.circleRadius - d) / 2, -1, 1);
+    let vx = ux * radial * 1.3 - uz * this.orbitDir * 0.8;
+    let vz = uz * radial * 1.3 + ux * this.orbitDir * 0.8;
+    const vl = Math.hypot(vx, vz) || 1;
+    vx = (vx / vl) * S.circleSpeed;
+    vz = (vz / vl) * S.circleSpeed;
+    this.pos.x += vx * dt;
+    this.pos.z += vz * dt;
+    for (const c of cabbages) if (c.radius > 0) pushOutOfCircle(this.pos, CONFIG.chicken.radius, c.pos, c.radius);
+    const lim = CONFIG.world.halfSize - 0.6;
+    // reverse the orbit when pinned against the fence so it doesn't grind in a corner
+    if (Math.abs(this.pos.x) > lim || Math.abs(this.pos.z) > lim) this.orbitDir *= -1;
+    this.pos.x = clamp(this.pos.x, -lim, lim);
+    this.pos.z = clamp(this.pos.z, -lim, lim);
+    this.yaw = dampAngle(this.yaw, yawTo(this.pos, target.pos), 6, dt);
+    this.moving = S.circleSpeed;
+    // still dangerous to fly straight into
+    if (target.grabbable && dist2D(this.pos, target.pos) < this.contactRange) {
+      this.setState('grabbing');
+      return 'grab';
+    }
+    return null;
   }
 
   // ---- Phase 2 lunge attack ---------------------------------------------------
@@ -563,10 +635,6 @@ export class Chicken {
   private setState(s: ChickenState): void {
     this.state = s;
     this.timer = 0;
-    const alert = s === 'alert' || s === 'chase' || s === 'grabbing' || s === 'eating' || s === 'windup' || s === 'lunge';
-    this.zone.setColor(alert ? COLOR_ALERT : COLOR_CALM, s === 'search' ? 0.7 : 1);
-    this.zone.mesh.visible =
-      !this.cured && s !== 'stunned' && s !== 'grabbing' && s !== 'eating' && s !== 'windup' && s !== 'lunge' && s !== 'dazed';
     this.warn.group.visible = s === 'windup' || s === 'lunge';
     if (s === 'windup') this.warn.fill.scale.z = 0.001;
     this.stars.visible = s === 'dazed';

@@ -10,9 +10,6 @@ import { VisionZone } from './visionZone';
 export type FarmerState = 'patrol' | 'pursue' | 'windup' | 'spray' | 'cooldown' | 'idle';
 export type FarmerEvent = 'alert' | 'windup' | 'spray' | null;
 
-const COLOR_CALM = 0xffb347;
-const COLOR_ALERT = 0xff4b2b;
-
 /** Tall pesticide farmer: elevated sweeping view, telegraphed spray attack. */
 export class Farmer {
   readonly model: FarmerModel;
@@ -24,10 +21,8 @@ export class Farmer {
   /** Locked spray direction during the spray. */
   sprayYaw = 0;
 
-  private readonly viewZone: VisionZone;
-  private readonly nearZone: VisionZone;
+  /** Red spray-attack telegraph (kept). Session 9 removed the gaze / near-awareness ground decals. */
   private readonly sprayZone: VisionZone;
-  private readonly viewPivot = new THREE.Group();
   private timer = 0;
   private sweepT = 0;
   private wp = 0;
@@ -35,15 +30,17 @@ export class Farmer {
   private sightLost = 0;
   private walkPhase = 0;
   private moving = 0;
+  /**
+   * Phase 1: any cover on the sight line hides you, even from the farmer's elevated view.
+   * Off (Phase 2) = only cover you're pressed up against (CONFIG.farmer.tightCoverRange) counts.
+   */
+  fullCover = true;
 
   constructor(private readonly route: readonly P2[]) {
     const F = CONFIG.farmer;
     this.model = createFarmer();
-    this.viewZone = new VisionZone(F.visionRange, F.visionHalfAngle, COLOR_CALM, 0.08, 0.24);
-    this.nearZone = new VisionZone(F.nearRadius, Math.PI, COLOR_CALM, 0.06, 0.16);
     this.sprayZone = new VisionZone(F.sprayRange, F.sprayHalfAngle, 0xff2a2a, 0.25, 0.45);
-    this.viewPivot.add(this.viewZone.mesh);
-    this.model.root.add(this.viewPivot, this.nearZone.mesh, this.sprayZone.mesh);
+    this.model.root.add(this.sprayZone.mesh);
     this.sprayZone.mesh.position.y = 0.05;
     this.reset();
   }
@@ -87,7 +84,12 @@ export class Farmer {
     const inView =
       inSector(this.pos, this.lookYaw, F.visionRange, F.visionHalfAngle, t.pos) || dist2D(this.pos, t.pos) < F.nearRadius;
     if (!inView) return false;
-    return !lineBlocked(this.pos, t.pos, cabbages, F.tightCoverRange);
+    return !lineBlocked(this.pos, t.pos, cabbages, this.coverRange);
+  }
+
+  /** undefined = full line-of-sight occlusion; a number = only tight cover within that range counts. */
+  private get coverRange(): number | undefined {
+    return this.fullCover ? undefined : CONFIG.farmer.tightCoverRange;
   }
 
   /** Is the target inside the active spray mist (and not hiding tight behind a cabbage)? */
@@ -95,7 +97,7 @@ export class Farmer {
     if (this.state !== 'spray' || !t.visible) return false;
     const F = CONFIG.farmer;
     if (!inSector(this.pos, this.sprayYaw, F.sprayRange, F.sprayHalfAngle, t.pos)) return false;
-    return !lineBlocked(this.pos, t.pos, cabbages, F.tightCoverRange);
+    return !lineBlocked(this.pos, t.pos, cabbages, this.coverRange);
   }
 
   /** World position + direction of the spray nozzle (for mist particles). */
@@ -185,11 +187,6 @@ export class Farmer {
     this.state = s;
     this.timer = 0;
     this.sightLost = 0;
-    const alert = s === 'pursue' || s === 'windup' || s === 'spray';
-    this.viewZone.setColor(alert ? COLOR_ALERT : COLOR_CALM, s === 'cooldown' ? 0.4 : 1);
-    this.nearZone.setColor(alert ? COLOR_ALERT : COLOR_CALM, s === 'cooldown' ? 0.4 : 1);
-    this.viewZone.mesh.visible = s !== 'idle' && s !== 'windup' && s !== 'spray';
-    this.nearZone.mesh.visible = s !== 'idle';
     this.sprayZone.mesh.visible = s === 'windup' || s === 'spray';
     if (s === 'spray') this.sprayZone.setColor(0xffffff, 0.5);
   }
@@ -234,7 +231,6 @@ export class Farmer {
     m.armR.rotation.x += ((aiming ? -1.45 : -1.1) + shake - m.armR.rotation.x) * Math.min(1, dt * 10);
     // head follows the gaze sweep
     m.head.rotation.y = this.lookYaw - this.yaw;
-    this.viewPivot.rotation.y = this.lookYaw - this.yaw;
     this.sprayZone.mesh.rotation.y = this.sprayYaw - this.yaw;
   }
 

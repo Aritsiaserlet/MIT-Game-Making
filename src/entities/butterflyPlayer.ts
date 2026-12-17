@@ -56,6 +56,10 @@ export class ButterflyPlayer {
   private dive = 0;
   private feedYaw = 0;
   private readonly feedAt: P2 = { x: 0, z: 0 };
+  /** Flutter Dodge: seconds left in the dash, its direction, and the cooldown before the next one. */
+  private dodgeT = 0;
+  private readonly dodgeDir: P2 = { x: 0, z: 0 };
+  dodgeCd = 0;
 
   constructor() {
     this.model = createButterfly();
@@ -100,6 +104,8 @@ export class ButterflyPlayer {
     this.dive = 0;
     this.feedYaw = 0;
     this.scripted = false;
+    this.dodgeT = 0;
+    this.dodgeCd = 0;
     this.model.root.scale.setScalar(CONFIG.butterfly.scale);
   }
 
@@ -112,18 +118,70 @@ export class ButterflyPlayer {
     if (input.isDown('KeyW') || input.isDown('ArrowUp')) fwd += 1;
     if (input.isDown('KeyS') || input.isDown('ArrowDown')) fwd -= 1;
     // smoothed turning for a gliding feel
-    this.turn += (turn - this.turn) * (1 - Math.exp(-12 * dt));
+    this.turn += (turn - this.turn) * (1 - Math.exp(-B.turnResponse * dt));
     this.yaw += this.turn * B.turnSpeed * dt;
     const target = fwd > 0 ? B.speed : fwd < 0 ? -B.backSpeed : 0;
-    this.speed += (target - this.speed) * (1 - Math.exp(-6 * dt));
-    this.pos.x += Math.sin(this.yaw) * this.speed * dt + this.push.x * dt;
-    this.pos.z += Math.cos(this.yaw) * this.speed * dt + this.push.z * dt;
+    this.speed += (target - this.speed) * (1 - Math.exp(-B.accel * dt));
+    // Flutter Dodge dash: fast burst that eases out
+    this.dodgeCd = Math.max(0, this.dodgeCd - dt);
+    let dvx = 0;
+    let dvz = 0;
+    if (this.dodgeT > 0) {
+      const D = B.dodge;
+      const k = 1 - this.dodgeT / D.duration;
+      const v = D.speed * (1 - k * 0.7);
+      dvx = this.dodgeDir.x * v;
+      dvz = this.dodgeDir.z * v;
+      this.dodgeT = Math.max(0, this.dodgeT - dt);
+    }
+    this.pos.x += Math.sin(this.yaw) * this.speed * dt + this.push.x * dt + dvx * dt;
+    this.pos.z += Math.cos(this.yaw) * this.speed * dt + this.push.z * dt + dvz * dt;
     const decay = Math.exp(-5 * dt);
     this.push.x *= decay;
     this.push.z *= decay;
     const lim = CONFIG.world.halfSize - 0.6;
     this.pos.x = clamp(this.pos.x, -lim, lim);
     this.pos.z = clamp(this.pos.z, -lim, lim);
+  }
+
+  /** True while the dodge dash is in motion. */
+  get dodging(): boolean {
+    return this.dodgeT > 0;
+  }
+
+  /** 0..1 dodge recharge (1 = ready). */
+  get dodgeReady(): number {
+    return 1 - this.dodgeCd / CONFIG.butterfly.dodge.cooldown;
+  }
+
+  /**
+   * Spacebar Flutter Dodge toward the held WASD direction (W fwd, S back, A left, D right, combos blend;
+   * nothing held = forward). Grants i-frames. Returns false while on cooldown.
+   */
+  tryDodge(input: Input): boolean {
+    const D = CONFIG.butterfly.dodge;
+    if (this.dodgeCd > 0 || this.scripted) return false;
+    let f = 0;
+    let side = 0;
+    if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 1;
+    if (input.isDown('KeyS') || input.isDown('ArrowDown')) f -= 1;
+    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) side += 1;
+    if (input.isDown('KeyD') || input.isDown('ArrowRight')) side -= 1;
+    if (f === 0 && side === 0) f = 1;
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
+    // forward = (sin, cos); left = (cos, -sin)
+    let x = s * f + c * side;
+    let z = c * f - s * side;
+    const l = Math.hypot(x, z) || 1;
+    x /= l;
+    z /= l;
+    this.dodgeDir.x = x;
+    this.dodgeDir.z = z;
+    this.dodgeT = D.duration;
+    this.dodgeCd = D.cooldown;
+    this.invuln = Math.max(this.invuln, D.iframes);
+    return true;
   }
 
   knockback(dirX: number, dirZ: number, strength: number): void {
@@ -283,11 +341,21 @@ export class ButterflyPlayer {
     // nose dips down into the leaves (+X pitch = head down), rapid side-to-side rocking while sucking
     const pitch = -0.15 + this.speed * 0.02 + this.dive * 0.55 + peck * 0.45;
     const rock = Math.sin(time * 34) * 0.22 * f;
-    b.root.rotation.set(pitch, this.yaw + this.feedYaw, -this.turn * 0.35 + rock);
+    const D = CONFIG.butterfly.dodge;
+    const roll = this.dodgeT > 0 ? (1 - this.dodgeT / D.duration) * Math.PI * 2 * (this.rollSign()) : 0;
+    b.root.rotation.set(pitch, this.yaw + this.feedYaw, -this.turn * 0.35 + rock + roll);
     // tiny squash on each jab
     const sc = CONFIG.butterfly.scale;
     b.root.scale.set(sc * (1 + peck * 0.08), sc * (1 - peck * 0.1), sc * (1 + peck * 0.08));
     if (this.invuln > 0) this.invuln -= dt;
-    b.root.visible = this.invuln <= 0 || Math.floor(this.invuln * 12) % 2 === 0;
+    // dodge i-frames don't blink (the barrel roll is the feedback); hit invulnerability does
+    b.root.visible = this.invuln <= 0 || this.dodgeCd > D.cooldown - D.iframes || Math.floor(this.invuln * 12) % 2 === 0;
+  }
+
+  /** Roll toward the dodge side (left dodge rolls left). */
+  private rollSign(): number {
+    const lx = Math.cos(this.yaw);
+    const lz = -Math.sin(this.yaw);
+    return this.dodgeDir.x * lx + this.dodgeDir.z * lz >= 0 ? -1 : 1;
   }
 }

@@ -33,7 +33,7 @@ export class Menus {
       <button class="btn-round title-mute" title="Mute (M)" aria-label="Mute">${ICONS.soundOn}</button>
       <div class="card">
         <div class="logo float">${ICONS.caterpillar}</div>
-        <h1 class="cozy-title cozy-stroke-lg">Save My World</h1>
+        <h1 class="cozy-title cozy-stroke-lg">Save Me Plz</h1>
         <p class="tagline">${TAGLINE}</p>
         <p class="story">A rogue <b>AI Farmer</b> shrank you into a caterpillar — evolve, cure the chickens and punch him offline!</p>
         <ul class="phase-strip">

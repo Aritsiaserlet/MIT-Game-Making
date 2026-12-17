@@ -1,5 +1,5 @@
 /**
- * Central tuning file for "Save My World".
+ * Central tuning file for "Save Me Plz".
  * Every gameplay number lives here so difficulty can be tuned in one place.
  * Distances are in world units (1 unit ≈ a caterpillar body length), times in seconds,
  * angles in radians.
@@ -64,8 +64,6 @@ export const CONFIG = {
     biteCooldown: 0.07,
     /** Max distance from the cabbage surface at which you can chomp it. */
     eatRange: 0.75,
-    /** Max distance from the cabbage surface that counts as "tight" cover. */
-    coverRange: 0.6,
     /** Cabbage visual/cover scale when it is on its last bite. */
     minScale: 0.4,
   },
@@ -83,20 +81,49 @@ export const CONFIG = {
     alertedDanger: 0.65,
   },
 
+  /**
+   * ▶ Session 9: Line-of-sight occlusion (Phase 1). Enemies cast a sight line to the caterpillar;
+   * ANY intact cabbage / in-field prop crossing that line hides you (no need to hug the cabbage).
+   */
+  sight: {
+    /** Occluder radius multiplier for the sight-line test (>1 = a little more forgiving cover). */
+    occluderScale: 1.05,
+    /** Phase 1: the farmer's elevated view is blocked by cover too (false = only tight cover counts). */
+    farmerFullCoverStage1: true,
+  },
+
   chicken: {
-    /** One chicken per route; routes ping-pong along the paths between rows. */
+    /**
+     * ▶ Session 9: four chickens, one per band of the field. Routes ping-pong along the paths
+     * between rows (and the side lanes), and each starts at a different corner so they never bunch up.
+     */
     routes: [
+      // north band (paths z = -12 / -8), starts north-west
       [
-        { x: -14.2, z: -8 },
+        { x: -14.2, z: -12 },
+        { x: 14.2, z: -12 },
         { x: 14.2, z: -8 },
+        { x: -14.2, z: -8 },
+      ],
+      // centre-north band (paths z = -4 / 0), starts east
+      [
         { x: 14.2, z: -4 },
         { x: -14.2, z: -4 },
+        { x: -14.2, z: 0 },
+        { x: 14.2, z: 0 },
       ],
+      // centre-south band (paths z = 4 / 8), starts west
       [
-        { x: 14.2, z: 4 },
         { x: -14.2, z: 4 },
-        { x: -14.2, z: 8 },
+        { x: 14.2, z: 4 },
         { x: 14.2, z: 8 },
+        { x: -14.2, z: 8 },
+      ],
+      // south path + east side lane, starts south-centre
+      [
+        { x: -6, z: 12 },
+        { x: 14.2, z: 12 },
+        { x: 14.2, z: 2 },
       ],
     ],
     patrolSpeed: 1.5,
@@ -181,32 +208,33 @@ export const CONFIG = {
 
   /** Phase 2: butterfly. */
   butterfly: {
-    speed: 5.6,
-    backSpeed: 3,
-    turnSpeed: 3.8,
+    /** ▶ Session 9: ~36-37% faster + snappier than before (5.6 / 3 / 3.8), well clear of chicken.chaseSpeed. */
+    speed: 7.6,
+    backSpeed: 4.1,
+    turnSpeed: 5.2,
+    /** Throttle response (higher = reaches top speed / stops sooner). Was 6. */
+    accel: 9,
+    /** Turn-input smoothing (higher = changes direction sooner). Was 12. */
+    turnResponse: 18,
     hoverHeight: 1.1,
     scale: 2.2,
     radius: 0.4,
+    /**
+     * ▶ Session 9: deadly body-contact range vs a chasing / circling chicken in Phase 2
+     * (was chicken.grabRange = 0.8). Smaller = grazes don't kill, it has to really connect.
+     */
+    contactRange: 0.6,
     /** Cabbage bites per chomp (so ~3 clicks finish a cabbage). */
     bitesPerChomp: 3,
     eatRange: 0.9,
     /** Eaten cabbages regrow after this many seconds (no softlocks). */
     regrowTime: 7,
-    /** Extra mind-controlled chickens the AI deploys in Phase 2. */
-    extraRoutes: [
-      [
-        { x: -14.2, z: 0 },
-        { x: 14.2, z: 0 },
-        { x: 14.2, z: -12 },
-        { x: -14.2, z: -12 },
-      ],
-    ],
     /**
      * Reach (from chicken centre) at which a weapon click cures it. Deliberately a bit longer than the
      * chicken's deadly body contact (lunge.hitRange / chicken.grabRange ≈ 0.85), so swinging at a dazed
      * chicken from bat range never bumps into its hitbox.
      */
-    cureRange: 2.0,
+    cureRange: 2.5,
     cureCooldown: 0.4,
     /** ▶ Weapon hits needed to free ONE mind-controlled chicken (shown as pips over its head). */
     chickenHitsToCure: 3,
@@ -226,7 +254,7 @@ export const CONFIG = {
       /** A chasing chicken starts its wind-up once the butterfly is this close (and in sight). */
       triggerRange: 3.4,
       /** Wind-up (crouch + red warning strip + warning squawk) before the dash. */
-      windupTime: 0.55,
+      windupTime: 0.65,
       /** Aim follows the butterfly during the wind-up, then locks this many seconds before the dash. */
       lockTime: 0.25,
       /** Turn rate while still aiming. */
@@ -235,9 +263,9 @@ export const CONFIG = {
       speed: 12,
       distance: 5,
       /** Distance (chicken centre -> butterfly) at which the dash connects = one-shot K.O. */
-      hitRange: 0.85,
+      hitRange: 0.65,
       /** Dazed recovery after a whiffed dash — the window to fly in and bonk it. */
-      recoverTime: 1.1,
+      recoverTime: 1.3,
       /** Width of the red warning strip on the ground. */
       warnWidth: 0.95,
     },
@@ -250,8 +278,8 @@ export const CONFIG = {
      * > π/2 = pointing forward-and-down.
      */
     bat: {
-      /** Wrist→tip length (butterfly is 1.5 wide -> comically oversized). */
-      size: 1.75,
+      /** Wrist→tip length (butterfly is 1.5 wide -> comically oversized). ▶ Session 9: 1.75 -> 2.0 to match the longer reach. */
+      size: 2.0,
       /** Wrist position: x < 0 = butterfly's right, y = up, z = forward. */
       offset: { x: -0.5, y: 0.12, z: 0.3 },
       /** Yaw (rad) turning the bat in toward the centre line so the tip lands in front. */
@@ -269,7 +297,28 @@ export const CONFIG = {
       /** Pop scale overshoot (0 -> popOvershoot -> 1). */
       popOvershoot: 1.15,
       /** A swing still connects if the chicken drifted this far past cureRange during the wind-up. */
-      reachSlack: 0.6,
+      reachSlack: 0.8,
+    },
+    /**
+     * ▶ Session 9: anti-mobbing. Only `maxAttackers` chickens may chase / wind up / lunge at once;
+     * the rest circle at a distance waiting for their turn.
+     */
+    swarm: {
+      maxAttackers: 2,
+      /** Min seconds between two chickens being let in to attack (staggers the pressure). */
+      engageGap: 0.9,
+      /** Waiting chickens orbit the butterfly at this distance and speed. */
+      circleRadius: 6,
+      circleSpeed: 1.9,
+    },
+    /** ▶ Session 9: Spacebar "Flutter Dodge" — short dash toward the held WASD direction. */
+    dodge: {
+      /** Dash length (s) and initial speed (units/s, eases out) -> ≈ 2.9 units. */
+      duration: 0.24,
+      speed: 16,
+      /** Invulnerability from the moment you press Space. */
+      iframes: 0.4,
+      cooldown: 1.8,
     },
   },
 

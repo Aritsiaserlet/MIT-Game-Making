@@ -1,5 +1,5 @@
 /**
- * Hybrid audio for "Save My World".
+ * Hybrid audio for "Save Me Plz".
  *
  * 14 named sounds (see SOUND_FILES) are looked up in `public/audio/` as `<name>.mp3` or `<name>.wav`
  * and loaded with a *relative* URL (`./audio/...`) so the build works from any sub-folder (itch.io).
@@ -765,6 +765,13 @@ class Sfx {
   lungeWhoosh(): void {
     this.noiseV({ dur: 0.35, vol: 0.28, type: 'bandpass', freq: 500, freqTo: 2600, q: 1.6, attack: 0.03 });
     this.noiseV({ dur: 0.08, vol: 0.12, type: 'lowpass', freq: 500, q: 1 });
+  }
+
+  /** Session 9: Flutter Dodge — soft double wing "fwump" (synth only, leaves the 14 file sounds untouched). */
+  flutter(): void {
+    this.noiseV({ dur: 0.16, vol: 0.2, type: 'bandpass', freq: 1800, freqTo: 600, q: 1.2, attack: 0.01 });
+    this.noiseV({ dur: 0.14, vol: 0.14, type: 'bandpass', freq: 1500, freqTo: 500, q: 1.2, attack: 0.01, delay: 0.07 });
+    this.voice({ freq: 620, slideTo: 1240, dur: 0.12, type: 'sine', vol: 0.05, delay: 0.02 });
   }
 
   /** Dazed: thud into the dirt + little tweety birds circling. */

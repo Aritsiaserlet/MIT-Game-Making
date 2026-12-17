@@ -20,6 +20,7 @@ import { Particles } from '../world/particles';
 import { clamp, damp, dampAngle, dist2D, pushOutOfCircle, type P2 } from './collision';
 import { CONFIG } from './config';
 import { Input } from './input';
+import { setStaticOccluders } from './sight';
 import { LOSE_TEXT, RunState, STAGE_NAME, type LoseReason, type Phase, type Stage } from './state';
 
 /** Anything that can be hit: shared by caterpillar, butterfly and human. */
@@ -35,7 +36,7 @@ const MOVE_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'Arro
 
 const STAGE_UI: Record<Stage, { icon: FormIcon; hint: string }> = {
   1: { icon: 'caterpillar', hint: 'WASD Move · Click Eat · Space Escape' },
-  2: { icon: 'butterfly', hint: 'WASD Fly · Click Eat / Bonk · Space Escape' },
+  2: { icon: 'butterfly', hint: 'WASD Fly · Click Eat / Bonk · Space Dodge' },
   3: { icon: 'human', hint: 'W/S Approach · A/D Strafe · Click Punch' },
 };
 
@@ -54,8 +55,8 @@ export class Game {
 
   private readonly cabbages: Cabbage[] = [];
   private readonly chickens: Chicken[] = [];
-  /** How many chickens patrol from the start (the rest are Phase 2 reinforcements). */
-  private readonly baseChickens: number;
+  /** Phase 2 anti-mobbing: earliest time the next waiting chicken may be let in to attack. */
+  private nextAttackAt = 0;
   private readonly farmer: Farmer;
   private readonly boss = new Boss();
   private readonly cat = new Caterpillar();
@@ -138,21 +139,22 @@ export class Game {
     setupLighting(this.scene);
     this.farm = buildFarm();
     this.scene.add(this.farm.root);
+    // in-field props (rocks, crates…) block enemy line-of-sight just like cabbages do
+    setStaticOccluders(this.farm.obstacles.map((o) => ({ pos: o.pos, radius: o.r })));
 
     for (const p of cabbagePositions()) {
       const c = new Cabbage(p.x, p.z, p.seed);
       this.cabbages.push(c);
       this.scene.add(c.object);
     }
-    this.baseChickens = CONFIG.chicken.routes.length;
-    for (const route of [...CONFIG.chicken.routes, ...CONFIG.butterfly.extraRoutes]) {
+    // Session 9: all four chickens patrol from the start (SkeletonUtils-cloned .glb per chicken)
+    for (const route of CONFIG.chicken.routes) {
       const ch = new Chicken(route);
       this.chickens.push(ch);
       this.scene.add(ch.object);
       this.chickenLabels.push(new WorldLabel(ui, 'alert-label', '!'));
       this.chickenHpLabels.push(new WorldLabel(ui, 'hp-pips', ''));
     }
-    this.chickens.forEach((c, i) => c.setActive(i < this.baseChickens));
     this.farmer = new Farmer(CONFIG.farmer.route);
     this.scene.add(this.farmer.object);
     this.farmerLabel = new WorldLabel(ui, 'alert-label', '!');
@@ -196,10 +198,11 @@ export class Game {
     sfx.click();
     this.run.reset(CONFIG.hearts.caterpillar);
     for (const c of this.cabbages) c.reset();
-    this.chickens.forEach((ch, i) => {
+    for (const ch of this.chickens) {
       ch.reset();
-      ch.setActive(i < this.baseChickens);
-    });
+      ch.setActive(true);
+    }
+    this.nextAttackAt = 0;
     this.farmer.reset();
     this.farmer.object.visible = true;
     this.boss.reset();
@@ -780,9 +783,11 @@ export class Game {
     this.biteCd -= dt;
     this.cureCd -= dt;
 
+    if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input)) this.onFlutterDodge();
     this.fly.move(dt, this.input);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.fly.pos, B.radius, o.pos, o.r);
     this.emitGoldTrail(dt);
+    if (this.fly.dodging) this.emitDodgeDust();
 
     // regrow eaten cabbages so the gacha never runs dry
     for (const c of this.cabbages) {
@@ -807,16 +812,19 @@ export class Game {
         }
       }
     }
-    this.targetCabbage = this.gacha ? null : this.nearestCabbage(this.fly.pos, B.radius, B.eatRange);
+    // Session 9: while holding the bat (charges left) cabbages are off the menu — clicks only swing
+    const armed = this.run.weaponCharges > 0;
+    this.targetCabbage = this.gacha || armed ? null : this.nearestCabbage(this.fly.pos, B.radius, B.eatRange);
 
     if (this.input.consumeClicks() > 0) {
-      if (this.cureTarget && this.cureCd <= 0 && !this.fly.swinging) this.swingBat(this.cureTarget);
-      else if (this.targetCabbage && this.biteCd <= 0) this.chompButterfly(this.targetCabbage);
-      else if (this.run.weaponCharges > 0 && this.cureCd <= 0 && !this.fly.swinging) this.swingBat(null);
+      if (armed) {
+        if (this.cureCd <= 0 && !this.fly.swinging) this.swingBat(this.cureTarget);
+      } else if (this.targetCabbage && this.biteCd <= 0) this.chompButterfly(this.targetCabbage);
     }
     // the bat comes down this frame: hit the chicken if it's still in reach, otherwise a free whiff
     if (this.fly.takeImpact()) this.resolveBatImpact();
 
+    this.assignAttackSlots();
     this.updateEnemies(dt);
     if (this.phase !== 'playing') return;
     this.updateSpray(dt);
@@ -828,6 +836,65 @@ export class Game {
       this.pendingStage3 -= dt;
       if (this.pendingStage3 < 0) this.startEvolving(3);
     }
+  }
+
+  /**
+   * Phase 2 anti-mobbing: at most `swarm.maxAttackers` chickens may chase / wind up / lunge at once.
+   * Engaged chickens closest to the butterfly keep their slot; free slots go to the nearest waiting
+   * chicken, one at a time (`engageGap`) so attacks come in staggered waves instead of a dog-pile.
+   */
+  private assignAttackSlots(): void {
+    const S = CONFIG.butterfly.swarm;
+    const p = this.fly.pos;
+    const hostile = this.chickens.filter((c) => c.hostile);
+    const byDist = (a: Chicken, b: Chicken): number => dist2D(a.pos, p) - dist2D(b.pos, p);
+    let used = 0;
+    for (const c of hostile.filter((h) => h.engaged).sort(byDist)) {
+      // over the cap: a chase backs off to circle (a wind-up / lunge already in motion just finishes)
+      c.attackToken = used < S.maxAttackers;
+      if (c.attackToken) used++;
+    }
+    const waiting = hostile.filter((h) => h.waitingForTurn);
+    for (const c of waiting) {
+      if (!c.attackToken) continue;
+      if (used < S.maxAttackers) used++;
+      else c.attackToken = false;
+    }
+    for (const c of hostile) if (!c.engaged && !c.waitingForTurn) c.attackToken = false;
+    if (used < S.maxAttackers && this.time >= this.nextAttackAt) {
+      const next = waiting.filter((c) => !c.attackToken).sort(byDist)[0];
+      if (next) {
+        next.attackToken = true;
+        this.nextAttackAt = this.time + S.engageGap;
+      }
+    }
+  }
+
+  /** Spacebar Flutter Dodge kicked off: wing-dust puff + "fwump". */
+  private onFlutterDodge(): void {
+    sfx.flutter();
+    this.addShake(0.04);
+    const o = this.fly.object.position;
+    const at = this.tmpV.set(o.x, o.y, o.z);
+    this.particles.burst(at, { count: 14, color: 0xfff6c8, speed: 2.4, up: 0.8, size: 0.05, life: 0.6, gravity: -0.3, drag: 3, translucent: true });
+    this.particles.burst(at, { count: 8, color: 0xf7a440, speed: 1.8, up: 0.6, size: 0.04, life: 0.5, gravity: -0.2, drag: 3, translucent: true });
+    this.effects.wave(at, { color: 0xfff6c8, from: 0.2, to: 1.6, life: 0.25, billboard: true, opacity: 0.55 });
+  }
+
+  /** Shimmering wing scales streaming off the butterfly mid-dodge. */
+  private emitDodgeDust(): void {
+    const o = this.fly.object.position;
+    this.particles.burst(this.tmpV.set(o.x, o.y, o.z), {
+      count: 2,
+      color: Math.random() < 0.5 ? 0xfff6c8 : 0xffd54a,
+      speed: 0.4,
+      up: 0.3,
+      size: 0.045,
+      life: 0.45,
+      gravity: -0.2,
+      drag: 2,
+      translucent: true,
+    });
   }
 
   /** Golden pollen drifting behind the butterfly. */
@@ -1149,8 +1216,11 @@ export class Game {
   private updateEnemies(dt: number): BossEvent {
     const t = this.target;
     const stage = this.run.stage;
+    // Phase 1: any cover on the sight line hides the caterpillar from the farmer too
+    this.farmer.fullCover = stage === 1 && CONFIG.sight.farmerFullCoverStage1;
     for (const ch of this.chickens) {
       ch.lunger = stage === 2;
+      if (stage !== 2) ch.attackToken = true;
       const ev = ch.update(dt, t, this.cabbages);
       if (ev === 'alert') sfx.cluck();
       else if (ev === 'windup') sfx.chickenWarn();
@@ -1256,10 +1326,8 @@ export class Game {
   private updateStealthHud(): void {
     const t = this.target;
     const spotted = this.chickens.some((c) => c.hostile && c.alerted) || this.farmer.alerted;
-    const nearCover = this.cabbages.some(
-      (c) => c.alive && dist2D(c.pos, this.cat.pos) - c.radius - CONFIG.player.radius < CONFIG.cabbage.coverRange,
-    );
-    // "Hidden" = an enemy is looking your way but a cabbage is shielding you
+    // "Hidden" = an enemy is looking your way but something on the sight line (cabbage / prop) blocks it.
+    // Session 9: no need to hug the cabbage — any occluder between you and the watcher counts.
     let shielded = false;
     let seen = false;
     for (const c of this.chickens) {
@@ -1271,7 +1339,7 @@ export class Game {
       if (this.farmer.canSee(t, this.cabbages)) seen = true;
       else shielded = true;
     }
-    const hidden = nearCover && shielded && !seen;
+    const hidden = shielded && !seen;
     this.hud.setStealth(hidden, spotted);
     const showing = hidden && !spotted;
     if (showing && !this.wasHidden && this.time - this.hiddenPopAt > 0.9) {
@@ -1289,15 +1357,18 @@ export class Game {
     if (r.stage === 1) {
       this.hud.setProgress('Evolution', `${Math.min(100, Math.floor(this.evolution * 100))}%`, this.evolution);
       this.hud.setWeapon(-1);
+      this.hud.setDodge(-1);
       this.hud.setBoss(false);
     } else if (r.stage === 2) {
       const frac = r.chickensTotal ? r.chickensCured / r.chickensTotal : 0;
       this.hud.setProgress('Chickens Cured', `${r.chickensCured} / ${r.chickensTotal}`, frac);
       this.hud.setWeapon(r.weaponCharges);
+      this.hud.setDodge(this.fly.dodgeReady);
       this.hud.setBoss(false);
     } else {
       this.hud.setProgress(null);
       this.hud.setWeapon(-1);
+      this.hud.setDodge(-1);
       this.hud.setBoss(true, this.boss.hp / CONFIG.boss.maxHp, this.boss.vulnerable);
     }
   }
@@ -1448,13 +1519,7 @@ export class Game {
       this.run.setHearts(CONFIG.hearts.butterfly);
       this.fly.reset(cx, cz, this.cat.yaw);
       this.fly.invuln = 1.5;
-      this.chickens.forEach((ch, i) => {
-        if (i >= this.baseChickens) {
-          ch.reset();
-          ch.setActive(true);
-          this.particles.burst(this.tmpV.set(ch.pos.x, 0.8, ch.pos.z), { count: 16, color: 0xb04cff, speed: 2.5, up: 3, size: 0.08, life: 1 });
-        }
-      });
+      this.nextAttackAt = this.time + 1.5;
       this.run.chickensTotal = this.chickens.filter((c) => c.active).length;
       this.farmer.resume();
       this.applyStageUi();
@@ -1760,6 +1825,10 @@ export class Game {
         l.el.classList.add('calm');
       } else if (ch.state === 'alert' || ch.state === 'chase' || ch.state === 'grabbing') {
         l.setHtml('!');
+      } else if (ch.state === 'circle') {
+        // waiting its turn: dimmed "!" so you can tell who's coming next
+        l.setHtml('!');
+        l.el.classList.add('calm');
       } else if (ch.state === 'search') {
         l.setHtml('?');
         l.el.classList.add('calm');

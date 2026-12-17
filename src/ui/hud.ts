@@ -21,6 +21,9 @@ export class Hud {
   private readonly progValue: HTMLElement;
   private readonly progFill: HTMLElement;
   private readonly weapon: HTMLElement;
+  private readonly dodge: HTMLElement;
+  private readonly dodgeFill: HTMLElement;
+  private lastDodge = -2;
   private readonly hearts: HTMLElement;
   private readonly hidden: HTMLElement;
   private readonly spotted: HTMLElement;
@@ -91,6 +94,7 @@ export class Hud {
           <div class="status-row">
             <span class="hearts"></span>
             <div class="weapon-row"></div>
+            <div class="dodge-chip" title="Flutter Dodge (Space)"><span class="dodge-fill"></span><kbd>SPACE</kbd><span class="dodge-label">Dodge</span></div>
           </div>
         </div>
       </div>
@@ -132,6 +136,8 @@ export class Hud {
     this.progValue = $(this.root, '.prog-value');
     this.progFill = $(this.root, '.evo .fill');
     this.weapon = $(this.root, '.weapon-row');
+    this.dodge = $(this.root, '.dodge-chip');
+    this.dodgeFill = $(this.root, '.dodge-fill');
     this.hearts = $(this.root, '.hearts');
     this.hidden = $(this.root, '.hidden-badge');
     this.spotted = $(this.root, '.spotted-badge');
@@ -226,6 +232,26 @@ export class Hud {
       this.weapon.classList.remove('pop');
       void this.weapon.offsetWidth;
       this.weapon.classList.add('pop');
+    }
+  }
+
+  /** Phase 2 Flutter Dodge readiness 0..1 (1 = ready). Pass -1 to hide. */
+  setDodge(ready: number): void {
+    const q = ready < 0 ? -1 : Math.round(Math.min(1, ready) * 40) / 40;
+    if (q === this.lastDodge) return;
+    const becameReady = q >= 1 && this.lastDodge >= 0 && this.lastDodge < 1;
+    this.lastDodge = q;
+    if (q < 0) {
+      this.dodge.style.display = 'none';
+      return;
+    }
+    this.dodge.style.display = '';
+    this.dodgeFill.style.width = `${q * 100}%`;
+    this.dodge.classList.toggle('ready', q >= 1);
+    if (becameReady) {
+      this.dodge.classList.remove('pop');
+      void this.dodge.offsetWidth;
+      this.dodge.classList.add('pop');
     }
   }
 
@@ -386,11 +412,13 @@ export class Hud {
     this.lastScore = -1;
     this.lastHearts = '';
     this.lastWeapon = -2;
+    this.lastDodge = -2;
     this.setQte(false);
     this.setEatingPrompt(false);
     this.setStealth(false, false);
     this.setBoss(false);
     this.setWeapon(-1);
+    this.setDodge(-1);
     this.danger.style.opacity = '0';
     for (const el of [this.toast, this.banner, this.gacha]) el.classList.remove('show');
     this.root.classList.remove('banner-on', 'paused');

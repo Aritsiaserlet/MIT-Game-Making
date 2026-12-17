@@ -1,0 +1,815 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 9: เปลี่ยนชื่อเกมเป็น Save Me Plz, เพิ่มไก่ 4 ตัว, เอาวงมองเห็นออก,             
+  ระบบบังสายตาสมจริง และปรับผีเสื้อให้หลบไก่สนุกขึ้น                                       
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  อัปเดตชื่อเกมเป็น Save Me Plz, เพิ่มไก่เป็น 4 ตัว, เอาวง/กรวยมองเห็นของศัตรูออก,          
+  อัปเกรดระบบซ่อนตัวหลังวัตถุในเฟส 1, ล็อกไม่ให้ผีเสื้อกินผักตอนถืออาวุธ และปรับสมดุลให้ผีเสื้อหลบไก่  
+  4 ตัวได้มันส์และแฟร์ (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                         
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. เปลี่ยนชื่อเกมเป็น Save Me Plz                                                  
+     - เปลี่ยนชื่อเกมบนหน้า Title Screen, <title> ใน index.html,                     
+  และข้อความอ้างอิงชื่อเกมให้เป็น Save Me Plz ทั้งหมด                                    
+  2. เพิ่มไก่ในแมพเป็น 4 ตัว                                                         
+     - เพิ่มจำนวนไก่จาก 2 ตัว เป็น 4 ตัว (ใช้ SkeletonUtils.clone เหมือนเดิมเพื่อให้โมเดล   
+  .glb ไม่พัง)                                                                    
+     - กระจายจุดเกิดและเส้นทางเดินลาดตระเวนของไก่ทั้ง 4 ตัวให้กระจายทั่วแปลงผัก             
+  ไม่กระจุกอยู่จุดเดียวกัน                                                             
+     - อัปเดตตัวนับ Chickens Cured: X / 4 ในเฟส 2 ให้ต้องปลดปล่อยครบทั้ง 4              
+  ตัวถึงจะวิวัฒนาการเป็นคนเข้าเฟส 3                                                   
+  3. เอาวง/กรวยแสดงระยะการมองเห็นของศัตรูออก                                       
+     - ลบ/ซ่อนแผ่นวงกลมและกรวยสีๆ บนพื้นที่ใช้แสดงระยะการมองเห็น (vision cone /          
+  detection radius) ของไก่และชาวนาออกทั้งหมด เพื่อให้ภาพในฟาร์มดูสวยสะอาดเป็นธรรมชาติ     
+     - (ยังคงสัญลักษณ์ ! บนหัวศัตรูตอนเห็นเรา, แถบแดงตอนไก่ง้างพุ่งในเฟส 2,                 
+  และวงเตือนท่าโจมตีของบอสชาวนาในเฟส 3 ไว้เหมือนเดิม)                                 
+  4. ระบบบังสายตา (Line-of-Sight Occlusion) ในเฟส 1 (ร่างหนอน)                    
+     - ปรับระบบตรวจจับการมองเห็นของไก่และชาวนาใน Phase 1: ให้ยิงเส้นตรวจสอบ            
+  (line-of-sight / segment-vs-obstacle check) จากศัตรูมายังตัวหนอน                  
+     - ถ้ามี Object ใดๆ ขวางอยู่ระหว่างศัตรูกับหนอน (เช่น กะหล่ำปลีที่ยังไม่ถูกกิน, รั้ว, ก้อนหิน,   
+  กระบะไม้ หรือพร็อพที่มีขนาดบังตัวหนอนได้) ศัตรูจะ มองไม่เห็นเรา ทันที                        
+  (ไม่ต้องยืนติดขอบกะหล่ำปลีเป๊ะๆ เหมือนเดิม แค่มีวัตถุบังแนวสายตาก็ถือว่าซ่อนตัวสำเร็จและขึ้นป้าย     
+  HIDDEN)                                                                       
+  5. เฟส 2 (ร่างผีเสื้อ): ถ้ามีอาวุธอยู่แล้ว ห้ามกินกะหล่ำปลี                                 
+     - ขณะที่ผีเสื้อถืออาวุธ (Butterfly Bat) อยู่ (ยังมีจำนวนครั้งเหลือ > 0) ห้ามกินกะหล่ำปลีได้   
+     - เมื่อกดคลิกซ้ายตอนมีอาวุธ ให้เป็นการเหวี่ยงไม้เบสบอลฟาดอย่างเดียว                     
+  (ไม่เผลอกินผักและไม่ขึ้นพรอมต์ให้กินผักจนกว่าจำนวนครั้งของอาวุธจะหมด)                       
+  6. ปรับให้ผีเสื้อหลบไก่ 4 ตัวได้ง่ายขึ้นและมันส์ขึ้น (Phase 2)                               
+     - กันโดนรุม (Max Simultaneous Attackers): แม้จะมีไก่คลั่ง 4 ตัว ให้จำกัดว่ามีไก่ได้      
+  สูงสุดแค่ 1-2 ตัว ที่ง้างพุ่ง/ไล่ล่าพร้อมกัน ส่วนตัวอื่นให้เดินวนคุมเชิงอยู่ห่างๆ รอคิว                
+     - ผีเสื้อคล่องตัวขึ้น + Hitbox ใจดีขึ้น:                                             
+  เพิ่มความเร็วบินและอัตราการเลี้ยว/เปลี่ยนทิศของผีเสื้อให้ไวกว่าไก่วิ่งอย่างชัดเจน (~35-40%)       
+  และลดขนาด Hitbox ชนตายของผีเสื้อลงเล็กน้อย (เฉี่ยวไม่ตาย ต้องโดนชนจังๆ)                 
+     - เพิ่มช่องสวนฟาดให้ชัดขึ้น: ปรับเวลาไก่ง้างพุ่งเป็น 0.65 วิ, เวลามึนหลังพุ่งวืดเป็น 1.3 วิ,    
+  และขยายระยะฟาดของ Butterfly Bat ให้ตีโดนง่ายขึ้นโดยไม่ชนตัวไก่                        
+     - ใช้ปุ่ม Spacebar ที่ว่างอยู่ในเฟส 2 เป็นท่า "กระพือปีกโฉบหลบ (Flutter Dodge)":       
+  กดแล้วผีเสื้อพุ่งหลบไปตามทิศที่กด WASD สั้นๆ พร้อมอมตะ 0.4 วิ (มีคูลดาวน์ 1.8 วิ               
+  พร้อมเอฟเฟกต์ละอองปีก/เสียงพึ่บ และโชว์สถานะพร้อมใช้เล็กๆ บน HUD)                       
+     - เก็บค่าปรับจูนทั้งหมดไว้ใน src/game/config.ts                                   
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามทำให้ระบบเสียงทั้ง 14 รายการ, โมเดล .glb, เฟส 3 (ดวลหมัดบอส AI ชาวนา), หรือ    
+  Restart พัง                                                                    
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error                       
+  2. สรุปค่าที่ปรับใน src/game/config.ts สั้นๆ                                         
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1217-02.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Quick status: I've read the config, chicken, farmer, butterfly and main loop.
+  Next I'm checking the farm obstacles, the chicken clone path, and where the
+  game name appears.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Chickens already use cabbage cover, but the farmer only counts it when you're
+  pressed against a cabbage, so I'm changing both of those rules. The field has
+  no props inside the fence, so I'm building the occluder system for any
+  in-field prop and moving the setup to four chickens from the start, then
+  adding the dodge indicator and sound next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I have enough context. Starting edits, beginning with config.ts.
+
+● Bash(python - <<'EOF'
+      import re,io…)
+  ⎿  src/entities/chicken.ts:319:        if (target.grabbable && target.vis
+     ible && dist2D(this.pos, target.pos) < C.grabRange) {
+     src/game/loop.ts:148:    for (const route of [...CONFIG.chicken.routes
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\game\config.ts +73 -24
+      1  /**
+      2 - * Central tuning file for "Save My World".                     
+      2 + * Central tuning file for "Save Me Plz".                       
+      3   * Every gameplay number lives here so difficulty can be tuned i
+         n one place.
+      4   * Distances are in world units (1 unit ≈ a caterpillar body len
+         gth), times in seconds,
+      5   * angles in radians.
+     ...
+      64      biteCooldown: 0.07,
+      65      /** Max distance from the cabbage surface at which you can 
+          chomp it. */
+      66      eatRange: 0.75,
+      67 -    /** Max distance from the cabbage surface that counts as "t
+         -ight" cover. */                                                
+      68 -    coverRange: 0.6,                                           
+      67      /** Cabbage visual/cover scale when it is on its last bite.
+           */
+      68      minScale: 0.4,
+      69    },
+     ...
+       81      alertedDanger: 0.65,
+       82    },
+       83 
+       84 +  /**                                                         
+       85 +   * ▶ Session 9: Line-of-sight occlusion (Phase 1). Enemies c
+          +ast a sight line to the caterpillar;                          
+       86 +   * ANY intact cabbage / in-field prop crossing that line hid
+          +es you (no need to hug the cabbage).                          
+       87 +   */                                                         
+       88 +  sight: {                                                    
+       89 +    /** Occluder radius multiplier for the sight-line test (>1
+          + = a little more forgiving cover). */                         
+       90 +    occluderScale: 1.05,                                      
+       91 +    /** Phase 1: the farmer's elevated view is blocked by cove
+          +r too (false = only tight cover counts). */                   
+       92 +    farmerFullCoverStage1: true,                              
+       93 +  },                                                          
+       94 +                                                              
+       95    chicken: {
+       87 -    /** One chicken per route; routes ping-pong along the path
+          -s between rows. */                                            
+       96 +    /**                                                       
+       97 +     * ▶ Session 9: four chickens, one per band of the field. 
+          +Routes ping-pong along the paths                              
+       98 +     * between rows (and the side lanes), and each starts at a
+          + different corner so they never bunch up.                     
+       99 +     */                                                       
+      100      routes: [
+      101 +      // north band (paths z = -12 / -8), starts north-west   
+      102        [
+       90 -        { x: -14.2, z: -8 },                                  
+      103 +        { x: -14.2, z: -12 },                                 
+      104 +        { x: 14.2, z: -12 },                                  
+     … +121 lines (ctrl+o to expand)
+
+● Bash(sed -i 's|      size: 1.75,|      size: 2.0,|; s|      /\*\* Wrist→tip
+      length (butterfly is 1.5 wide -> comically oversized). \*/|      /**
+      Wrist→tip length (bu…)
+  ⎿  281-      /** Wrist→tip length (butterfly is 1.5 wide -> comically ove
+     rsized). ▶ Session 9: 1.75 -> 2.0 to match the longer reach. */
+     282:      size: 2.0,
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\game\config.ts
+
+● Now the sight module (generic occluders) and the chicken entity.
+
+● Write(src\game\sight.ts)
+  ⎿  Added 29 lines, removed 12 lines
+       1 -import type { Cabbage } from '../entities/cabbage';            
+       1  import { dist2D, segmentIntersectsCircle, type P2 } from './col
+          lision';
+       2 +import { CONFIG } from './config';                             
+       3 
+       4 +/** Anything round that can block a line of sight (cabbages, ro
+         +cks, crates, hay bales…). `radius <= 0` = gone. */             
+       5 +export interface Occluder {                                    
+       6 +  readonly pos: P2;                                            
+       7 +  readonly radius: number;                                     
+       8 +}                                                              
+       9 +                                                               
+      10 +/** Static in-field props that block sight in addition to the c
+         +abbages (registered once by the Game). */                      
+      11 +let staticOccluders: readonly Occluder[] = [];                 
+      12 +                                                               
+      13 +export function setStaticOccluders(list: readonly Occluder[]): 
+         +void {                                                         
+      14 +  staticOccluders = list;                                      
+      15 +}                                                              
+      16 +                                                               
+      17 +function blocks(o: Occluder, from: P2, to: P2, tightRange: numb
+         +er | undefined): boolean {                                     
+      18 +  const r = o.radius;                                          
+      19 +  if (r <= 0) return false;                                    
+      20 +  if (dist2D(from, o.pos) < r) return false; // viewer standing
+         + in/over it                                                    
+      21 +  if (tightRange !== undefined && dist2D(to, o.pos) - r > tight
+         +Range) return false;                                           
+      22 +  return segmentIntersectsCircle(from, to, o.pos, r * CONFIG.si
+         +ght.occluderScale);                                            
+      23 +}                                                              
+      24 +                                                               
+      25  /**
+       5 - * True if an intact cabbage blocks the line from `from` (viewe
+         -r) to `to` (target).                                           
+       6 - * With `tightRange`, only cabbages the target is pressed up ag
+         -ainst count —                                                  
+       7 - * this models an elevated viewer (the farmer) who can see over
+         - distant cabbages.                                             
+      26 + * Line-of-sight test: true if any intact occluder (cabbage or 
+         +static prop) crosses the segment                               
+      27 + * from `from` (viewer) to `to` (target).                      
+      28 + * With `tightRange`, only occluders the target is pressed up a
+         +gainst count —                                                 
+      29 + * this models an elevated viewer (the farmer in Phase 2) who c
+         +an see over distant cabbages.                                  
+      30   */
+       9 -export function lineBlocked(from: P2, to: P2, cabbages: readonl
+         -y Cabbage[], tightRange?: number): boolean {                   
+      10 -  for (const c of cabbages) {                                  
+      11 -    const r = c.radius;                                        
+      12 -    if (r <= 0) continue;                                      
+      13 -    if (dist2D(from, c.pos) < r) continue; // viewer standing i
+         -n/over it                                                      
+      14 -    if (tightRange !== undefined && dist2D(to, c.pos) - r > tig
+         -htRange) continue;                                             
+      15 -    if (segmentIntersectsCircle(from, to, c.pos, r * 0.92)) ret
+         -urn true;                                                      
+      16 -  }                                                            
+      31 +export function lineBlocked(from: P2, to: P2, occluders: readon
+         +ly Occluder[], tightRange?: number): boolean {                 
+      32 +  for (const o of occluders) if (blocks(o, from, to, tightRange
+         +)) return true;                                                
+      33 +  for (const o of staticOccluders) if (blocks(o, from, to, tigh
+         +tRange)) return true;                                          
+      34    return false;
+      35  }
+
+● Bash(python - <<'EOF'
+      p='src/entities/chicken.ts'…)
+  ⎿  Updated src\entities\chicken.ts +85 -17
+       1  import * as THREE from 'three';
+       2  import { createChicken, type ChickenModel } from '../assets/mod
+          elFactory';
+       3  import { CONFIG } from '../game/config';
+       4 -import { dampAngle, dist2D, inSector, pushOutOfCircle, wrapAngl
+         -e, yawTo, type P2 } from '../game/collision';                  
+       4 +import { clamp, dampAngle, dist2D, inSector, pushOutOfCircle, w
+         +rapAngle, yawTo, type P2 } from '../game/collision';           
+       5  import { lineBlocked } from '../game/sight';
+       6  import type { Cabbage } from './cabbage';
+       7 -import { VisionZone } from './visionZone';                     
+       7 
+       8  export type ChickenState =
+       9    | 'patrol'
+     ...
+      17    /** Phase 2 lunge attack: crouch + red ground warning -> stra
+          ight-line dash -> dazed if it whiffs. */
+      18    | 'windup'
+      19    | 'lunge'
+      21 -  | 'dazed';                                                   
+      20 +  | 'dazed'                                                    
+      21 +  /** Phase 2 anti-mobbing: hostile and aware, but circling at 
+         +a distance waiting for its turn to attack. */                  
+      22 +  | 'circle';                                                  
+      23  export type ChickenEvent = 'alert' | 'grab' | 'lost' | 'windup'
+           | 'lunge' | 'dazed' | null;
+      24 
+      25  export interface ChickenTarget {
+     ...
+      30    visible: boolean;
+      31  }
+      32 
+      32 -const COLOR_CALM = 0xffe066;                                   
+      33 -const COLOR_ALERT = 0xff5a3c;                                  
+      33  const NO_TARGET: ChickenTarget = { pos: { x: 9999, z: 9999 }, v
+          isible: false, grabbable: false };
+      34 
+      35  /** Red ground strip pointing along the chicken's forward (+Z),
+           showing where the lunge will go. */
+     ...
+      91  /** Ground-level hunter: patrols rows, sees in a forward cone b
+          locked by cabbages. */
+      92  export class Chicken {
+      93    readonly model: ChickenModel;
+      95 -  readonly zone: VisionZone;                                   
+      94    readonly pos: P2 = { x: 0, z: 0 };
+      95    yaw = 0;
+      96    state: ChickenState = 'patrol';
+     ...
+      124    lunger = false;
+      125    /** Distance left in the current lunge. */
+      126    private lungeLeft = 0;
+      127 +  /**                                                         
+     … +145 lines (ctrl+o to expand)
+
+● Now the farmer: remove the view/near cones, keep the spray telegraph, and use
+  full line-of-sight cover in Phase 1.
+
+● Bash(python - <<'EOF'
+      p='src/entities/farmer.ts'…)
+  ⎿  48:  get object(): THREE.Group {
+     104:  nozzleWorld(out: THREE.Vector3): THREE.Vector3 {
+  ⎿  Updated src\entities\farmer.ts +14 -18
+      10  export type FarmerState = 'patrol' | 'pursue' | 'windup' | 'spr
+          ay' | 'cooldown' | 'idle';
+      11  export type FarmerEvent = 'alert' | 'windup' | 'spray' | null;
+      12 
+      13 -const COLOR_CALM = 0xffb347;                                   
+      14 -const COLOR_ALERT = 0xff4b2b;                                  
+      15 -                                                               
+      13  /** Tall pesticide farmer: elevated sweeping view, telegraphed 
+          spray attack. */
+      14  export class Farmer {
+      15    readonly model: FarmerModel;
+     ...
+      21    /** Locked spray direction during the spray. */
+      22    sprayYaw = 0;
+      23 
+      27 -  private readonly viewZone: VisionZone;                       
+      28 -  private readonly nearZone: VisionZone;                       
+      24 +  /** Red spray-attack telegraph (kept). Session 9 removed the 
+         +gaze / near-awareness ground decals. */                        
+      25    private readonly sprayZone: VisionZone;
+      30 -  private readonly viewPivot = new THREE.Group();              
+      26    private timer = 0;
+      27    private sweepT = 0;
+      28    private wp = 0;
+     ...
+      30    private sightLost = 0;
+      31    private walkPhase = 0;
+      32    private moving = 0;
+      33 +  /**                                                          
+      34 +   * Phase 1: any cover on the sight line hides you, even from 
+         +the farmer's elevated view.                                    
+      35 +   * Off (Phase 2) = only cover you're pressed up against (CONF
+         +IG.farmer.tightCoverRange) counts.                             
+      36 +   */                                                          
+      37 +  fullCover = true;                                            
+      38 
+      39    constructor(private readonly route: readonly P2[]) {
+      40      const F = CONFIG.farmer;
+      41      this.model = createFarmer();
+      42 -    this.viewZone = new VisionZone(F.visionRange, F.visionHalfA
+         -ngle, COLOR_CALM, 0.08, 0.24);                                 
+      43 -    this.nearZone = new VisionZone(F.nearRadius, Math.PI, COLOR
+         -_CALM, 0.06, 0.16);                                            
+      42      this.sprayZone = new VisionZone(F.sprayRange, F.sprayHalfAn
+          gle, 0xff2a2a, 0.25, 0.45);
+      45 -    this.viewPivot.add(this.viewZone.mesh);                    
+      46 -    this.model.root.add(this.viewPivot, this.nearZone.mesh, thi
+         -s.sprayZone.mesh);                                             
+      43 +    this.model.root.add(this.sprayZone.mesh);                  
+      44      this.sprayZone.mesh.position.y = 0.05;
+      45      this.reset();
+     … +40 lines (ctrl+o to expand)
+
+● Now the butterfly: snappier handling and the Flutter Dodge.
+
+● Bash(python - <<'EOF'
+      p='src/entities/butterflyPlayer.ts'…)
+  ⎿  Updated src\entities\butterflyPlayer.ts +74 -6
+      56    private dive = 0;
+      57    private feedYaw = 0;
+      58    private readonly feedAt: P2 = { x: 0, z: 0 };
+      59 +  /** Flutter Dodge: seconds left in the dash, its direction, a
+         +nd the cooldown before the next one. */                        
+      60 +  private dodgeT = 0;                                          
+      61 +  private readonly dodgeDir: P2 = { x: 0, z: 0 };              
+      62 +  dodgeCd = 0;                                                 
+      63 
+      64    constructor() {
+      65      this.model = createButterfly();
+     ...
+      104      this.dive = 0;
+      105      this.feedYaw = 0;
+      106      this.scripted = false;
+      107 +    this.dodgeT = 0;                                          
+      108 +    this.dodgeCd = 0;                                         
+      109      this.model.root.scale.setScalar(CONFIG.butterfly.scale);
+      110    }
+      111 
+     ...
+      118      if (input.isDown('KeyW') || input.isDown('ArrowUp')) fwd +
+           = 1;
+      119      if (input.isDown('KeyS') || input.isDown('ArrowDown')) fwd
+            -= 1;
+      120      // smoothed turning for a gliding feel
+      115 -    this.turn += (turn - this.turn) * (1 - Math.exp(-12 * dt))
+          -;                                                             
+      121 +    this.turn += (turn - this.turn) * (1 - Math.exp(-B.turnRes
+          +ponse * dt));                                                 
+      122      this.yaw += this.turn * B.turnSpeed * dt;
+      123      const target = fwd > 0 ? B.speed : fwd < 0 ? -B.backSpeed
+           : 0;
+      118 -    this.speed += (target - this.speed) * (1 - Math.exp(-6 * d
+          -t));                                                          
+      119 -    this.pos.x += Math.sin(this.yaw) * this.speed * dt + this.
+          -push.x * dt;                                                  
+      120 -    this.pos.z += Math.cos(this.yaw) * this.speed * dt + this.
+          -push.z * dt;                                                  
+      124 +    this.speed += (target - this.speed) * (1 - Math.exp(-B.acc
+          +el * dt));                                                    
+      125 +    // Flutter Dodge dash: fast burst that eases out          
+      126 +    this.dodgeCd = Math.max(0, this.dodgeCd - dt);            
+      127 +    let dvx = 0;                                              
+      128 +    let dvz = 0;                                              
+      129 +    if (this.dodgeT > 0) {                                    
+      130 +      const D = B.dodge;                                      
+      131 +      const k = 1 - this.dodgeT / D.duration;                 
+      132 +      const v = D.speed * (1 - k * 0.7);                      
+      133 +      dvx = this.dodgeDir.x * v;                              
+      134 +      dvz = this.dodgeDir.z * v;                              
+      135 +      this.dodgeT = Math.max(0, this.dodgeT - dt);            
+     … +75 lines (ctrl+o to expand)
+
+● Now the main loop wiring.
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'…)
+  ⎿  253:    this.hud.reset();
+     833:    this.hud.setDodge(this.fly.dodgeReady);
+     1360:      this.hud.setWeapon(-1);
+     1369:      this.hud.setWeapon(-1);
+  ⎿  Updated src\game\loop.ts +92 -25
+      20  import { clamp, damp, dampAngle, dist2D, pushOutOfCircle, type
+          P2 } from './collision';
+      21  import { CONFIG } from './config';
+      22  import { Input } from './input';
+      23 +import { setStaticOccluders } from './sight';                  
+      24  import { LOSE_TEXT, RunState, STAGE_NAME, type LoseReason, type
+           Phase, type Stage } from './state';
+      25 
+      26  /** Anything that can be hit: shared by caterpillar, butterfly 
+          and human. */
+     ...
+      36 
+      37  const STAGE_UI: Record<Stage, { icon: FormIcon; hint: string }>
+           = {
+      38    1: { icon: 'caterpillar', hint: 'WASD Move · Click Eat · Spac
+          e Escape' },
+      38 -  2: { icon: 'butterfly', hint: 'WASD Fly · Click Eat / Bonk · 
+         -Space Escape' },                                               
+      39 +  2: { icon: 'butterfly', hint: 'WASD Fly · Click Eat / Bonk · 
+         +Space Dodge' },                                                
+      40    3: { icon: 'human', hint: 'W/S Approach · A/D Strafe · Click 
+          Punch' },
+      41  };
+      42 
+     ...
+      55 
+      56    private readonly cabbages: Cabbage[] = [];
+      57    private readonly chickens: Chicken[] = [];
+      57 -  /** How many chickens patrol from the start (the rest are Pha
+         -se 2 reinforcements). */                                       
+      58 -  private readonly baseChickens: number;                       
+      58 +  /** Phase 2 anti-mobbing: earliest time the next waiting chic
+         +ken may be let in to attack. */                                
+      59 +  private nextAttackAt = 0;                                    
+      60    private readonly farmer: Farmer;
+      61    private readonly boss = new Boss();
+      62    private readonly cat = new Caterpillar();
+     ...
+      139      setupLighting(this.scene);
+      140      this.farm = buildFarm();
+      141      this.scene.add(this.farm.root);
+      142 +    // in-field props (rocks, crates…) block enemy line-of-sig
+          +ht just like cabbages do                                      
+      143 +    setStaticOccluders(this.farm.obstacles.map((o) => ({ pos: 
+          +o.pos, radius: o.r })));                                      
+      144 
+      145      for (const p of cabbagePositions()) {
+      146        const c = new Cabbage(p.x, p.z, p.seed);
+      147        this.cabbages.push(c);
+      148        this.scene.add(c.object);
+      149      }
+      147 -    this.baseChickens = CONFIG.chicken.routes.length;         
+      148 -    for (const route of [...CONFIG.chicken.routes, ...CONFIG.b
+          -utterfly.extraRoutes]) {                                      
+      150 +    // Session 9: all four chickens patrol from the start (Ske
+          +letonUtils-cloned .glb per chicken)                           
+      151 +    for (const route of CONFIG.chicken.routes) {              
+     … +184 lines (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'…)
+  ⎿      this.banner.classList.remove('show');
+         this.root.classList.remove('banner-on');
+         this.bannerTimer = 0;
+     … +11 lines (ctrl+o to expand)
+  ⎿  Updated src\game\loop.ts +3 -1
+      830      this.updateSpray(dt);
+      831      if (this.phase !== 'playing') return;
+      832      this.hud.setStealth(false, this.chickens.some((c) => c.hos
+           tile && c.alerted) || this.farmer.alerted);
+      833 -    this.hud.setDodge(this.fly.dodgeReady);                   
+      833      this.syncHud();
+      834 
+      835      if (this.pendingStage3 >= 0) {
+     ...
+      1357      if (r.stage === 1) {
+      1358        this.hud.setProgress('Evolution', `${Math.min(100, Math
+            .floor(this.evolution * 100))}%`, this.evolution);
+      1359        this.hud.setWeapon(-1);
+      1360 +      this.hud.setDodge(-1);                                 
+      1361        this.hud.setBoss(false);
+      1362      } else if (r.stage === 2) {
+      1363        const frac = r.chickensTotal ? r.chickensCured / r.chic
+            kensTotal : 0;
+      1364        this.hud.setProgress('Chickens Cured', `${r.chickensCur
+            ed} / ${r.chickensTotal}`, frac);
+      1365        this.hud.setWeapon(r.weaponCharges);
+      1366 +      this.hud.setDodge(this.fly.dodgeReady);                
+      1367        this.hud.setBoss(false);
+      1368      } else {
+      1369        this.hud.setProgress(null);
+      1370        this.hud.setWeapon(-1);
+      1371 +      this.hud.setDodge(-1);                                 
+      1372        this.hud.setBoss(true, this.boss.hp / CONFIG.boss.maxHp
+            , this.boss.vulnerable);
+      1373      }
+      1374    }
+  ⎿  Updated src\ui\hud.ts +27
+      21    private readonly progValue: HTMLElement;
+      22    private readonly progFill: HTMLElement;
+      23    private readonly weapon: HTMLElement;
+      24 +  private readonly dodge: HTMLElement;                         
+      25 +  private readonly dodgeFill: HTMLElement;                     
+      26 +  private lastDodge = -2;                                      
+      27    private readonly hearts: HTMLElement;
+      28    private readonly hidden: HTMLElement;
+      29    private readonly spotted: HTMLElement;
+     ...
+       94            <div class="status-row">
+       95              <span class="hearts"></span>
+       96              <div class="weapon-row"></div>
+       97 +            <div class="dodge-chip" title="Flutter Dodge (Spac
+          +e)"><span class="dodge-fill"></span><kbd>SPACE</kbd><span clas
+          +s="dodge-label">Dodge</span></div>                            
+       98            </div>
+       99          </div>
+      100        </div>
+     ...
+      136      this.progValue = $(this.root, '.prog-value');
+      137      this.progFill = $(this.root, '.evo .fill');
+      138      this.weapon = $(this.root, '.weapon-row');
+      139 +    this.dodge = $(this.root, '.dodge-chip');                 
+      140 +    this.dodgeFill = $(this.root, '.dodge-fill');             
+      141      this.hearts = $(this.root, '.hearts');
+      142      this.hidden = $(this.root, '.hidden-badge');
+      143      this.spotted = $(this.root, '.spotted-badge');
+     ...
+      235      }
+      236    }
+      237 
+      238 +  /** Phase 2 Flutter Dodge readiness 0..1 (1 = ready). Pass -
+          +1 to hide. */                                                 
+      239 +  setDodge(ready: number): void {                             
+      240 +    const q = ready < 0 ? -1 : Math.round(Math.min(1, ready) *
+          + 40) / 40;                                                    
+      241 +    if (q === this.lastDodge) return;                         
+      242 +    const becameReady = q >= 1 && this.lastDodge >= 0 && this.
+          +lastDodge < 1;                                                
+      243 +    this.lastDodge = q;                                       
+      244 +    if (q < 0) {                                              
+      245 +      this.dodge.style.display = 'none';                      
+      246 +      return;                                                 
+      247 +    }                                                         
+      248 +    this.dodge.style.display = '';                            
+      249 +    this.dodgeFill.style.width = `${q * 100}%`;               
+      250 +    this.dodge.classList.toggle('ready', q >= 1);             
+     … +17 lines (ctrl+o to expand)
+
+● Bash(sed -i 's|    this.lastWeapon = -2;|    this.lastWeapon = -2;\n
+      this.lastDodge = -2;|' src/ui/hud.ts && sed -n 100,116p src/ui/styles.css
+      && sed -i 's|^   Sa…)
+  ⎿    -webkit-text-stroke-width: 7px;
+       text-shadow: 0 4px 0 var(--cocoa), 0 8px 18px rgba(45, 24, 10, 0.42)
+     ;
+     … +20 lines (ctrl+o to expand)
+  ⎿  Updated src\ui\styles.css +1 -1
+      1  /* =============================================================
+         ========
+      2 -   Save My World — "Airy Box-Free Cozy Storybook Farm" UI (Sessi
+        -on 8)                                                           
+      2 +   Save Me Plz — "Airy Box-Free Cozy Storybook Farm" UI (Session
+        + 8)                                                             
+      3     Rule: no heavy cards / nested boxes. Contrast comes from chun
+         ky cocoa
+      4     outlined type, floating circular medallions, standalone gloss
+         y bars and
+      5     at most one slim wood/cream pill per element.
+  ⎿  … +1 file changed
+     src\ui\hud.ts
+
+● Bash(python - <<'EOF'
+      p='src/ui/styles.css'…)
+  ⎿  259:interface NoiseOpts {
+     260-  dur: number;
+     261-  vol: number;
+     … +22 lines (ctrl+o to expand)
+  ⎿  Updated src\audio\sfx.ts +8 -1
+      1  /**
+      2 - * Hybrid audio for "Save My World".                            
+      2 + * Hybrid audio for "Save Me Plz".                              
+      3   *
+      4   * 14 named sounds (see SOUND_FILES) are looked up in `public/au
+         dio/` as `<name>.mp3` or `<name>.wav`
+      5   * and loaded with a *relative* URL (`./audio/...`) so the build
+          works from any sub-folder (itch.io).
+     ...
+      767      this.noiseV({ dur: 0.08, vol: 0.12, type: 'lowpass', freq:
+            500, q: 1 });
+      768    }
+      769 
+      770 +  /** Session 9: Flutter Dodge — soft double wing "fwump" (syn
+          +th only, leaves the 14 file sounds untouched). */             
+      771 +  flutter(): void {                                           
+      772 +    this.noiseV({ dur: 0.16, vol: 0.2, type: 'bandpass', freq:
+          + 1800, freqTo: 600, q: 1.2, attack: 0.01 });                  
+      773 +    this.noiseV({ dur: 0.14, vol: 0.14, type: 'bandpass', freq
+          +: 1500, freqTo: 500, q: 1.2, attack: 0.01, delay: 0.07 });    
+      774 +    this.voice({ freq: 620, slideTo: 1240, dur: 0.12, type: 's
+          +ine', vol: 0.05, delay: 0.02 });                              
+      775 +  }                                                           
+      776 +                                                              
+      777    /** Dazed: thud into the dirt + little tweety birds circling
+           . */
+      778    dizzy(): void {
+      779      this.voice({ freq: 140, slideTo: 60, dur: 0.18, type: 'sin
+           e', vol: 0.25 });
+  ⎿  … +1 file changed
+     src\ui\styles.css
+
+● Options match. Now the rename in the title screen and index.html, then
+  type-check.
+
+● Bash(sed -i 's|<h1 class="cozy-title cozy-stroke-lg">Save My World</h1>|<h1
+      class="cozy-title cozy-stroke-lg">Save Me Plz</h1>|' src/ui/menus.ts &&
+      sed -i 's|<title>…)
+  ⎿  index.html:6:    <meta name="description" content="Save Me Plz — a coz
+     y low-poly caterpillar stealth game. Surviving to fly free is saving y
+     our own world." />
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated index.html +2 -2
+       3    <head>
+       4      <meta charset="UTF-8" />
+       5      <meta name="viewport" content="width=device-width, initial-
+          scale=1.0" />
+       6 -    <meta name="description" content="Save My World — a cozy lo
+         -w-poly caterpillar stealth game. Surviving to fly free is savin
+         -g your own world." />                                          
+       6 +    <meta name="description" content="Save Me Plz — a cozy low-
+         +poly caterpillar stealth game. Surviving to fly free is saving 
+         +your own world." />                                            
+       7      <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='htt
+          p://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 27
+          C5 13 13 5 28 4c0 15-8 23-21 23z' fill='%236cc04a'/%3E%3C/svg%3
+          E" />
+       8 -    <title>Save My World</title>                               
+       8 +    <title>Save Me Plz</title>                                 
+       9    </head>
+      10    <body>
+      11      <div id="app"></div>
+  ⎿  Updated src\ui\menus.ts +1 -1
+      33        <button class="btn-round title-mute" title="Mute (M)" ari
+          a-label="Mute">${ICONS.soundOn}</button>
+      34        <div class="card">
+      35          <div class="logo float">${ICONS.caterpillar}</div>
+      36 -        <h1 class="cozy-title cozy-stroke-lg">Save My World</h1
+         ->                                                              
+      36 +        <h1 class="cozy-title cozy-stroke-lg">Save Me Plz</h1> 
+      37          <p class="tagline">${TAGLINE}</p>
+      38          <p class="story">A rogue <b>AI Farmer</b> shrank you in
+          to a caterpillar — evolve, cure the chickens and punch him offl
+          ine!</p>
+      39          <ul class="phase-strip">
+
+● Type check passes. Running the production build:
+
+  Ran 1 shell command (ctrl+o to expand)
+● Build is clean and base: './' is untouched. The npm package is still named
+  save-my-world, so I'll rename it too:
+
+● Bash(sed -i '0,/"name": "save-my-world"/s//"name": "save-me-plz"/'
+      package.json && sed -i '0,/"name": "save-my-world"/s//"name":
+      "save-me-plz"/; 0,/"name": "save-my-…)
+  ⎿  package.json:2:  "name": "save-me-plz",
+     package-lock.json:2:  "name": "save-me-plz",
+     package-lock.json:8:      "name": "save-me-plz",
+     ✓ built in 713ms
+  ⎿  Updated package-lock.json +2 -2
+       1  {
+       2 -  "name": "save-my-world",                                     
+       2 +  "name": "save-me-plz",                                       
+       3    "version": "0.1.0",
+       4    "lockfileVersion": 3,
+       5    "requires": true,
+       6    "packages": {
+       7      "": {
+       8 -      "name": "save-my-world",                                 
+       8 +      "name": "save-me-plz",                                   
+       9        "version": "0.1.0",
+      10        "dependencies": {
+      11          "three": "^0.187.0"
+  ⎿  Updated package.json +1 -1
+      1  {
+      2 -  "name": "save-my-world",                                      
+      2 +  "name": "save-me-plz",                                        
+      3    "private": true,
+      4    "version": "0.1.0",
+      5    "type": "module",
+  ⎿  (timeout 5m)
+
+● Session 9 is in. npx tsc --noEmit and npm run build both pass with 0 errors,
+  and base: './' is unchanged. I haven't play-tested it in a browser, so please
+  play through all 3 phases once before you commit.
+
+  สิ่งที่ทำ
+
+  1. เปลี่ยนชื่อเป็น Save Me Plz: แก้ที่ Title Screen, <title> และ meta ใน index.html,
+     คอมเมนต์หัวไฟล์ต่างๆ และชื่อแพ็กเกจใน package.json / package-lock.json
+  2. ไก่ 4 ตัวตั้งแต่เฟส 1: แต่ละตัวคุมคนละโซนของแปลง (เหนือ / กลางเหนือ / กลางใต้ / ใต้ +
+     เลนขวา) และเกิดคนละมุม ยังสร้างผ่าน createChicken() (SkeletonUtils.clone)
+     เหมือนเดิม ไก่เสริมที่เคยโผล่ตอนเฟส 2 ถูกลบออกแล้ว ตัวนับจึงเป็น Chickens Cured: X / 4
+     - เฟส 1 จะยากขึ้นเพราะไก่เพิ่มจาก 2 เป็น 4 ระบบบังสายตาใหม่ช่วยถ่วงได้บ้าง
+       แต่ควรลองเล่นดูว่ายากเกินไปไหม
+  3. เอาวง/กรวยมองเห็นออก: กรวยของไก่ และกรวย + วงรอบตัวของชาวนาไม่ถูกสร้างแล้ว ที่ยังอยู่คือ
+     ! บนหัว แถบแดงตอนไก่ง้างพุ่ง วงเตือนของบอส และกรวยแดงเตือนตอนชาวนากำลังจะพ่นยา
+     (ผมเก็บอันนี้ไว้เพราะเป็นการเตือนท่าโจมตี ไม่ใช่ระยะมองเห็น ถ้าอยากให้ลบด้วยบอกได้)
+  4. ระบบบังสายตาในเฟส 1: ไก่และชาวนาเช็กเส้นสายตาไปหาหนอน
+     ถ้ามีกะหล่ำที่ยังไม่ถูกกินหรือพร็อพในแปลงขวางอยู่ ก็มองไม่เห็นทันที ป้าย HIDDEN
+     ไม่ต้องยืนชิดกะหล่ำแล้ว
+     - ตอนนี้ในรั้วมีแค่กะหล่ำที่บังได้จริง เพราะหิน รั้ว และของตกแต่งอื่นอยู่นอกรั้วทั้งหมด
+       ระบบรองรับพร็อพแล้ว ถ้าวางของลงใน farm.obstacles ก็จะบังสายตาได้อัตโนมัติ
+     - เฟส 2 ชาวนายังใช้กติกาเดิม (ต้องอยู่ชิดกะหล่ำถึงจะบังได้)
+  5. ถืออาวุธแล้วกินกะหล่ำไม่ได้: ระหว่างที่อาวุธยังเหลือจำนวนครั้ง คลิกจะเป็นการเหวี่ยงไม้อย่างเดียว
+     และพรอมต์ให้กินผักจะไม่ขึ้น ผลข้างเคียงคือตอนนี้สะสมอาวุธได้ไม่เกิน 3 ครั้ง (maxCharges = 6
+     จะไม่ได้ใช้)
+  6. ปรับเฟส 2 ให้หลบไก่ได้มันส์ขึ้น:
+     - ไล่ล่าหรือง้างพุ่งพร้อมกันได้ไม่เกิน 2 ตัว ตัวอื่นเดินวนห่างๆ รอคิว (มี ! สีจางบนหัว)
+       และปล่อยตัวถัดไปเข้ามาห่างกันอย่างน้อย 0.9 วิ
+     - กด Spacebar เป็นท่า Flutter Dodge: พุ่งไปตามทิศ WASD ที่กดอยู่ (ไม่กดปุ่มไหน =
+       พุ่งไปข้างหน้า) ผีเสื้อหมุนตัว มีละอองปีกและเสียงพึ่บ บน HUD มีชิป SPACE Dodge ที่ค่อยๆ
+       เติมจนเป็นสีทองเมื่อพร้อมใช้
+     - เสียงพึ่บเป็นเสียงสังเคราะห์ตัวใหม่ เสียงไฟล์ทั้ง 14 รายการไม่ได้แตะ
+
+  ค่าที่ปรับใน src/game/config.ts
+
+  ┌───────────────────────────────┬─────────────────────────────────────────┐
+  │              ค่า               │                เดิม → ใหม่                │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ butterfly.speed / backSpeed / │ 5.6 / 3 / 3.8 → 7.6 / 4.1 / 5.2         │
+  │  turnSpeed                    │ (+36-37%)                               │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ butterfly.accel /             │ 6 / 12 → 9 / 18 (ออกตัวและเปลี่ยนทิศไวขึ้น)   │
+  │ turnResponse (ใหม่)            │                                         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ butterfly.contactRange (ใหม่)  │ 0.8 → 0.6 (ระยะชนตัวไก่แล้วตาย)            │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ lunge.hitRange                │ 0.85 → 0.65                             │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ lunge.windupTime /            │ 0.55 / 1.1 → 0.65 / 1.3                 │
+  │ recoverTime                   │                                         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ cureRange / bat.reachSlack /  │ 2.0 / 0.6 / 1.75 → 2.5 / 0.8 / 2.0      │
+  │ bat.size                      │                                         │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ butterfly.swarm (ใหม่)         │ maxAttackers 2, engageGap 0.9 วิ,        │
+  │                               │ วนรอที่ระยะ 6 ด้วยความเร็ว 1.9              │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ butterfly.dodge (ใหม่)         │ พุ่ง 0.24 วิ (ความเร็ว 16 ≈ 2.9 หน่วย), อมตะ │
+  │                               │  0.4 วิ, คูลดาวน์ 1.8 วิ                    │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ sight (ใหม่)                   │ occluderScale 1.05 (เดิม 0.92 ฝังในโค้ด),  │
+  │                               │ farmerFullCoverStage1 true              │
+  ├───────────────────────────────┼─────────────────────────────────────────┤
+  │ chicken.routes                │ 2 → 4 เส้นทาง; ลบ extraRoutes และ        │
+  │                               │ cabbage.coverRange ที่ไม่ได้ใช้แล้ว           │
+  └───────────────────────────────┴─────────────────────────────────────────┘
+
+  ขั้นต่อไป
+
+  หยุดไว้ตรงนี้ ยังไม่ได้ commit กรุณารัน /export ai-logs/claude-kit-1217-02.txt ก่อนสั่ง
+  commit และ push ระวังว่าไฟล์ ai-logs/claude-kit-1217-02.txt มีอยู่ใน repo แล้ว การ
+  export จะเขียนทับไฟล์นั้น ถ้าไม่ต้องการให้ใช้ชื่อ -03 แทน
+
+  ร่าง Commit Message:
+  Session 9: Rename to Save Me Plz, 4 chickens, no vision cones, LOS stealth, 
+  butterfly dodge & anti-mob
+
+  - Rename game to "Save Me Plz" (title screen, <title>/meta, package name, file
+  headers)
+  - 4 chickens patrol from the start with spread-out routes/start corners 
+  (SkeletonUtils clones);
+    removed Phase 2 reinforcement; Chickens Cured now X / 4
+  - Removed chicken + farmer vision-cone / near-radius ground decals (kept "!", 
+  lunge strip,
+    farmer spray telegraph and boss attack warnings)
+  - Phase 1 line-of-sight occlusion: any intact cabbage / in-field prop on the 
+  sight line hides the
+    caterpillar from chickens AND the farmer; HIDDEN no longer requires hugging 
+  a cabbage
+  - Generic occluder system in sight.ts (cabbages + farm.obstacles)
+  - Phase 2: no cabbage eating while the bat has charges — clicks only swing
+  - Phase 2 anti-mobbing: max 2 simultaneous attackers, others circle at a 
+  distance waiting their turn
+  - Butterfly ~36% faster with snappier accel/turn, smaller deadly contact 
+  hitbox (0.6), lunge hitRange 0.65
+  - Lunge wind-up 0.65 s, dazed window 1.3 s, bat reach 2.5 (+0.8 slack), bigger
+  bat visual
+  - Spacebar Flutter Dodge: directional WASD dash, 0.4 s i-frames, 1.8 s 
+  cooldown, barrel roll,
+    wing-dust particles, synth "fwump" SFX, HUD readiness chip
+  - All new tuning values in src/game/config.ts
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+✻ Cogitated for 6m 16s · done 9:28 AM
