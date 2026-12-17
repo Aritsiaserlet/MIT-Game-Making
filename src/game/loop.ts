@@ -240,6 +240,8 @@ export class Game {
   // -------------------------------------------------------------------------
   private startRun(): void {
     sfx.unlock();
+    // Session 14: Play Again / Restart starts from silence — every SFX + BGM note / timer of the old run is cleared
+    sfx.stopAll();
     sfx.click();
     this.run.reset(CONFIG.hearts.caterpillar);
     for (const c of this.cabbages) c.reset();
@@ -366,7 +368,11 @@ export class Game {
 
   private setPaused(p: boolean): void {
     if (p && !this.canPause()) return;
-    if (this.paused !== p) sfx.click();
+    if (this.paused !== p) {
+      // Session 14: nothing keeps ringing across Pause / Resume (spray hiss, QTE pecks, heartbeat…)
+      sfx.cutSfx();
+      sfx.click();
+    }
     this.paused = p;
     sfx.duckMusic(p);
     this.menus.showPause(p);
@@ -1231,7 +1237,7 @@ export class Game {
     for (const o of this.farm.obstacles) pushOutOfCircle(this.human.pos, H.radius, o.pos, o.r);
 
     // Session 13: click starts the wind-up; the hit resolves when the fist snaps out (Anticipation -> Punch!)
-    if (this.input.consumeClicks() > 0) this.human.tryPunch();
+    if (this.input.consumeClicks() > 0 && this.human.tryPunch()) sfx.punchSwing(); // whoosh during the wind-up
     const fist = this.human.takePunchExtend(this.tmpV);
     if (fist) {
       this.punchFx(fist);
@@ -1240,7 +1246,7 @@ export class Game {
         const crit = boss.vulnerable;
         const dmg = boss.takeHit(H.punchDamage, this.human.pos);
         if (dmg > 0) this.onPunchLanded(dmg, crit);
-      } else sfx.whiff();
+      } // a miss is just the swing whoosh
     }
 
     const ev = this.updateEnemies(dt);
@@ -1280,8 +1286,7 @@ export class Game {
     this.run.score += dmg * 5;
     this.hitStop(crit ? H.hitstopHeavy : H.hitstop);
     this.addShake(crit ? 0.2 : 0.1);
-    sfx.punch(crit);
-    sfx.zap();
+    sfx.punch(crit); // crit (Vulnerable) adds the electric zap inside punch()
     this.hud.bossHitShake();
     const mx = (this.human.pos.x + boss.pos.x) / 2;
     const mz = (this.human.pos.z + boss.pos.z) / 2;
@@ -1788,7 +1793,8 @@ export class Game {
     this.hud.flashScreen('radial-gradient(circle, rgba(255,255,255,1), rgba(255,230,140,0.7))');
     sfx.setMusic(0);
     sfx.slam();
-    sfx.shortCircuit();
+    // Session 14: the machine shorts out and powers down first, then the victory fanfare follows
+    sfx.bossPowerDown();
     this.slowMo(0.6, 0.25);
     this.hitStop(0.1);
     this.addShake(0.3);
@@ -1797,7 +1803,7 @@ export class Game {
     const chest = this.boss.chestWorld(this.tmpV);
     this.effects.sparks(chest, 14, 1.4);
     this.particles.burst(chest, { count: 18, color: 0x9ff7ff, speed: 4.5, up: 3, size: 0.05, life: 0.6, gravity: 5 });
-    sfx.win();
+    sfx.win(1.45);
     this.hud.showBanner('WORLD SAVED!', 'The AI Farmer is offline.', CONFIG.evolve.victoryDuration, 'trophy');
     this.syncHud();
   }

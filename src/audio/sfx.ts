@@ -11,7 +11,21 @@
  * The AudioContext is created / resumed on the first user gesture (Play button) — browser autoplay rules.
  */
 const MUTE_KEY = 'save-my-world-muted';
-const MASTER_VOL = 0.55;
+/**
+ * ▶ Session 14 MIX — signal flow:
+ *   SFX voices / files ─► sfxBus (SFX_VOL) ─┐
+ *   BGM notes / file ─► trackGain ─► musicBus (fades) ─► musicDuck (ducking) ─┴► compressor ─► master (MASTER_VOL, mute) ─► limiter ─► speakers
+ * The compressor glues stacked hits together (punch + zap + cluck at once) and the brick-wall limiter after the
+ * make-up gain guarantees no clipping. Each BGM track gets its own `trackGain`, so dropping it silences every
+ * note it already scheduled (no bleed between phases / restarts).
+ */
+const MASTER_VOL = 1.25;
+const SFX_VOL = 0.6;
+/** BGM level (sits under the SFX) and while paused. */
+const MUSIC_VOL = 0.14;
+const MUSIC_PAUSED_VOL = 0.05;
+/** BGM cross-phase fade-out (s). */
+const MUSIC_FADE = 0.25;
 
 /** The 14 replaceable sounds: drop `<name>.mp3` (or `.wav`) into public/audio/ to override the synth. */
 export const SOUND_FILES = [
@@ -276,6 +290,13 @@ class Sfx {
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private musicBus: GainNode | null = null;
+  /** Session 14: SFX bus, music ducking stage and the per-track gain (see the MIX note at the top). */
+  private sfxBus: GainNode | null = null;
+  private mixIn: AudioNode | null = null;
+  private musicDuck: GainNode | null = null;
+  private trackGain: GainNode | null = null;
+  /** Rotates the munch variant so rapid bites don't sound identical. */
+  private biteVariant = 0;
   /** Decoded audio files from public/audio/ (missing keys use the synth fallback). */
   private readonly buffers = new Map<SoundKey, AudioBuffer>();
   private loadStarted = false;
@@ -321,12 +342,32 @@ class Sfx {
       } catch {
         return;
       }
-      this.master = this.ctx.createGain();
+      const ctx = this.ctx;
+      // glue compressor on the full mix…
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.knee.value = 8;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.005; // lets the punch transient through; the limiter catches the peak
+      comp.release.value = 0.18;
+      // …make-up / volume / mute…
+      this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : MASTER_VOL;
-      this.master.connect(this.ctx.destination);
-      this.musicBus = this.ctx.createGain();
+      // …then a brick-wall limiter so stacked hits never clip
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -1.5;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.08;
+      comp.connect(this.master).connect(limiter).connect(ctx.destination);
+      this.mixIn = comp;
+      this.sfxBus = this.makeSfxBus();
+      this.musicDuck = ctx.createGain();
+      this.musicDuck.connect(comp);
+      this.musicBus = ctx.createGain();
       this.musicBus.gain.value = 0;
-      this.musicBus.connect(this.master);
+      this.musicBus.connect(this.musicDuck);
       const len = this.ctx.sampleRate * 2;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
@@ -346,6 +387,60 @@ class Sfx {
       this.loadStarted = true;
       void this.loadFiles();
     }
+  }
+
+  private makeSfxBus(): GainNode {
+    const g = this.ctx!.createGain();
+    g.gain.value = SFX_VOL;
+    g.connect(this.mixIn!);
+    return g;
+  }
+
+  /**
+   * Session 14: instantly silence every SFX still ringing (spray hiss, QTE pecks, heartbeat, tails…) by
+   * swapping in a fresh SFX bus; the old voices finish into a disconnected node and are garbage-collected.
+   */
+  cutSfx(): void {
+    if (!this.ctx || !this.sfxBus) return;
+    this.sfxBus.disconnect();
+    this.sfxBus = this.makeSfxBus();
+  }
+
+  /**
+   * Session 14: hard stop for Restart / Play Again — kills all SFX in flight, the BGM file source, every synth
+   * note the sequencer already scheduled (drops the track's gain node) and any pending track switch / duck.
+   */
+  stopAll(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    this.cutSfx();
+    this.stopMusicSrc();
+    this.dropTrackGain();
+    this.track = 0;
+    this.pendingTrack = null;
+    const now = ctx.currentTime;
+    this.musicBus.gain.cancelScheduledValues(now);
+    this.musicBus.gain.setValueAtTime(0, now);
+    if (this.musicDuck) {
+      this.musicDuck.gain.cancelScheduledValues(now);
+      this.musicDuck.gain.setValueAtTime(1, now);
+    }
+  }
+
+  /**
+   * Session 14: duck the BGM under an important SFX — dip to `depth` (0..1) in 50 ms, hold, recover over
+   * `release` s. Overlapping ducks just re-trigger from the current level.
+   */
+  duck(depth: number, hold: number, release = 0.6): void {
+    const ctx = this.ctx;
+    const g = this.musicDuck?.gain;
+    if (!ctx || !g) return;
+    const now = ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(0.0001, g.value), now);
+    g.linearRampToValueAtTime(depth, now + 0.05);
+    g.setValueAtTime(depth, now + 0.05 + hold);
+    g.linearRampToValueAtTime(1, now + 0.05 + hold + release);
   }
 
   toggleMute(): boolean {
@@ -417,14 +512,14 @@ class Sfx {
   /** Play a loaded file if there is one. Returns false when the synth fallback should play instead. */
   private file(key: SoundKey, vol = 0.85, rate = 1, delay = 0): boolean {
     const buf = this.buffers.get(key);
-    if (!buf || !this.ctx || !this.master) return false;
+    if (!buf || !this.ctx || !this.sfxBus) return false;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = rate;
     const g = this.ctx.createGain();
     g.gain.value = vol;
-    src.connect(g).connect(this.master);
+    src.connect(g).connect(this.sfxBus);
     src.start(t);
     return true;
   }
@@ -438,7 +533,7 @@ class Sfx {
   /** Oscillator with optional glide, vibrato, formant filters and a hold-then-release envelope. */
   private voice(o: VoiceOpts): void {
     const ctx = this.ctx;
-    const dest = o.dest ?? this.master;
+    const dest = o.dest ?? this.sfxBus;
     if (!ctx || !dest) return;
     const t = ctx.currentTime + (o.delay ?? 0);
     const dur = Math.max(0.02, o.dur);
@@ -499,7 +594,7 @@ class Sfx {
   /** Filtered noise with optional filter sweep and a hold-then-release envelope. */
   private noiseV(o: NoiseOpts): void {
     const ctx = this.ctx;
-    const dest = o.dest ?? this.master;
+    const dest = o.dest ?? this.sfxBus;
     if (!ctx || !dest || !this.noiseBuf) return;
     const t = ctx.currentTime + (o.delay ?? 0);
     const dur = Math.max(0.01, o.dur);
@@ -562,57 +657,83 @@ class Sfx {
   }
 
   // ---- the 14 named sounds -----------------------------------------------------
-  /** #4 eat — crisp cabbage crunch + cute "jub" munch; `combo` (consecutive fast bites) raises the pitch. */
+  /**
+   * #4 eat — Session 14: crisp, bright leafy CRUNCH + cute "jub" munch. Every bite gets its own small random
+   * pitch (±9 %) and rotates through 3 munch variants so rapid clicking never sounds like a loop;
+   * `combo` (consecutive fast bites) still raises the pitch.
+   */
   crunch(combo = 0): void {
-    const k = 1 + Math.min(combo, 14) * 0.06;
-    if (this.file('eat', 0.8, k * (0.96 + Math.random() * 0.08))) return;
-    // crackles: several tiny bursts of leafy snap
-    const n = 3 + Math.floor(Math.random() * 2);
+    const k = (1 + Math.min(combo, 14) * 0.06) * (0.91 + Math.random() * 0.18);
+    this.biteVariant = (this.biteVariant + 1) % 3;
+    if (this.file('eat', 0.8, k)) return;
+    // the snap: an instant bright transient so the bite reads as "crisp"
+    this.noiseV({ dur: 0.014, vol: 0.5, type: 'highpass', freq: 3600 * k, q: 0.7, attack: 0.001 });
+    // crackles: 4-6 tiny dry bursts of leaf fibres tearing, irregular spacing
+    const n = 4 + Math.floor(Math.random() * 3);
+    let d = 0.004;
     for (let i = 0; i < n; i++) {
-      this.noiseV({ dur: 0.025 + Math.random() * 0.02, vol: 0.4, type: 'bandpass', freq: (2400 + Math.random() * 2200) * k, q: 1.6, delay: i * 0.022 });
+      this.noiseV({ dur: 0.012 + Math.random() * 0.018, vol: 0.3 + Math.random() * 0.18, type: 'bandpass', freq: (2800 + Math.random() * 3800) * k, q: 2.4, delay: d, attack: 0.001 });
+      d += 0.012 + Math.random() * 0.014;
     }
-    this.noiseV({ dur: 0.05, vol: 0.18, type: 'highpass', freq: 5000 * k, q: 0.7, delay: 0.01 });
-    // body thump of the bite
-    this.voice({ freq: 190 * k, slideTo: 90 * k, dur: 0.07, type: 'sine', vol: 0.22 });
-    // wet, cute "jub" munch
-    this.voice({ freq: 300 * k, slideTo: 620 * k, dur: 0.06, type: 'sine', vol: 0.1, delay: 0.07, formants: [[800, 2, 1.4]] });
-    this.noiseV({ dur: 0.06, vol: 0.12, type: 'lowpass', freq: 700, q: 1, delay: 0.075 });
+    // airy crispy sizzle over the top
+    this.noiseV({ dur: 0.06, vol: 0.12, type: 'highpass', freq: 6500 * k, q: 0.5, delay: 0.008 });
+    // body thump of the jaws closing
+    this.voice({ freq: 210 * k, slideTo: 95 * k, dur: 0.06, type: 'sine', vol: 0.2 });
+    // wet, cute "jub" munch (3 variants)
+    const [j0, j1, f] = ([[300, 620, 800], [340, 700, 950], [270, 540, 720]] as const)[this.biteVariant];
+    this.voice({ freq: j0 * k, slideTo: j1 * k, dur: 0.06, type: 'sine', vol: 0.1, delay: 0.065, formants: [[f, 2, 1.4]] });
+    this.noiseV({ dur: 0.05, vol: 0.1, type: 'lowpass', freq: 700, q: 1, delay: 0.07 });
     if (combo >= 3) this.voice({ freq: 620 * k, slideTo: 930 * k, dur: 0.07, type: 'triangle', vol: 0.05, delay: 0.03 });
   }
 
-  /** #5 bat_hit_chicken — heavy wooden bat THWACK followed by a shocked "EGGK!" squawk. */
+  /**
+   * #5 bat_hit_chicken — Session 14: a heavier, solid BONK (sharp wooden crack + hollow wood knock + sub-bass
+   * punch) then a shrill, goofy two-part "EH-GGK!" squawk and an indignant little "bawk".
+   */
   bonk(): void {
     if (this.file('bat_hit_chicken', 0.9)) return;
-    // wooden crack + deep body thud
-    this.noiseV({ dur: 0.045, vol: 0.75, type: 'bandpass', freq: 1700, q: 2.2 });
-    this.noiseV({ dur: 0.02, vol: 0.4, type: 'highpass', freq: 5500, q: 0.8 });
-    this.voice({ freq: 230, slideTo: 48, dur: 0.3, type: 'sine', vol: 0.48 });
-    this.voice({ freq: 130, slideTo: 55, dur: 0.16, type: 'square', vol: 0.12, lowpass: 900 });
-    this.noiseV({ dur: 0.2, vol: 0.35, type: 'lowpass', freq: 900, q: 0.8, delay: 0.005 });
+    // wooden crack: very short, bright and loud
+    this.noiseV({ dur: 0.035, vol: 0.9, type: 'bandpass', freq: 2100, q: 3, attack: 0.001 });
+    this.noiseV({ dur: 0.02, vol: 0.45, type: 'highpass', freq: 6000, q: 0.8, attack: 0.001 });
+    // hollow wood "tok" resonance of the bat
+    this.voice({ freq: 1050, slideTo: 640, dur: 0.07, type: 'triangle', vol: 0.16, attack: 0.001 });
+    this.voice({ freq: 640, slideTo: 380, dur: 0.09, type: 'sine', vol: 0.14, attack: 0.001 });
+    // weight: sub punch + chesty thud
+    this.voice({ freq: 165, slideTo: 42, dur: 0.32, type: 'sine', vol: 0.6, attack: 0.002 });
+    this.voice({ freq: 95, slideTo: 40, dur: 0.24, type: 'sine', vol: 0.3, delay: 0.005 });
+    this.noiseV({ dur: 0.18, vol: 0.32, type: 'lowpass', freq: 900, q: 0.8, delay: 0.005 });
     // springy cartoon boing
-    this.voice({ freq: 330, slideTo: 540, dur: 0.22, type: 'sine', vol: 0.06, delay: 0.07, vibrato: [18, 25] });
-    this.squawk(0.06);
+    this.voice({ freq: 330, slideTo: 540, dur: 0.22, type: 'sine', vol: 0.05, delay: 0.08, vibrato: [18, 25] });
+    this.squawk(0.07);
+    // indignant "bawk!" afterthought
+    this.chickenSyllable(560, 420, 0.08, 0.1, 0.42);
   }
 
-  /** Shrill startled chicken squawk "EGGK!". */
+  /** Shrill startled chicken squawk — Session 14: a sharp "EH" yelp that cracks into a raspy "GGK!". */
   private squawk(delay = 0): void {
+    const formants: Array<[number, number, number]> = [
+      [1500, 3, 1],
+      [3100, 4, 0.8],
+      [4300, 6, 0.3],
+    ];
+    // "EH" — fast upward yelp
+    this.voice({ freq: 950, slideTo: 1750, slideAt: 0.5, dur: 0.1, type: 'sawtooth', vol: 0.18, delay, attack: 0.004, hold: 0.4, formants });
+    // "GGK!" — cracking, gargled fall with a rough flutter
     this.voice({
-      freq: 820,
-      slideTo: 1350,
-      slideAt: 0.3,
-      dur: 0.3,
+      freq: 1600,
+      slideTo: 760,
+      dur: 0.24,
       type: 'sawtooth',
       vol: 0.17,
-      delay,
-      attack: 0.008,
-      hold: 0.35,
-      formants: [
-        [1500, 3, 1],
-        [3100, 4, 0.7],
-      ],
-      vibrato: [32, 55],
+      delay: delay + 0.09,
+      attack: 0.004,
+      hold: 0.3,
+      formants,
+      vibrato: [46, 120],
     });
-    this.noiseV({ dur: 0.22, vol: 0.06, type: 'bandpass', freq: 2600, q: 3, delay: delay + 0.01, hold: 0.4 });
+    this.noiseV({ dur: 0.2, vol: 0.07, type: 'bandpass', freq: 2700, q: 3, delay: delay + 0.09, hold: 0.4 });
+    // glottal click at the break
+    this.noiseV({ dur: 0.012, vol: 0.18, type: 'highpass', freq: 3000, q: 1, delay: delay + 0.088, attack: 0.001 });
   }
 
   /** #6 chicken_cluck — short "buk-buk-buk" (chicken spots you). */
@@ -652,23 +773,48 @@ class Sfx {
     this.noiseV({ dur: 1.25, vol: 0.06, type: 'bandpass', freq: 1100, q: 1, delay: 0.04, attack: 0.1, hold: 0.6 });
   }
 
-  /** #9 punch — heavy meaty "PWAHHH!" hit. */
+  /**
+   * #9 punch — heavy meaty "PWAHHH!" hit. Session 14: extra sub weight; `heavy` = landed while the boss is
+   * Vulnerable → adds a crackling electric zap (it's a robot!) even when a punch file is used.
+   * The "whoosh" before the impact is punchSwing(), played when the wind-up starts.
+   */
   punch(heavy = false): void {
+    if (heavy) this.electricZap(0.015);
     if (this.file('punch', heavy ? 1 : 0.8, heavy ? 0.92 : 1 + Math.random() * 0.08)) return;
     const v = heavy ? 1 : 0.75;
     // transient crack
-    this.noiseV({ dur: 0.05, vol: 0.65 * v, type: 'lowpass', freq: 2600, q: 0.8 });
-    this.noiseV({ dur: 0.02, vol: 0.3 * v, type: 'highpass', freq: 4500, q: 0.7 });
-    // body thump
-    this.voice({ freq: heavy ? 150 : 180, slideTo: 40, dur: heavy ? 0.3 : 0.2, type: 'sine', vol: 0.5 * v });
+    this.noiseV({ dur: 0.05, vol: 0.65 * v, type: 'lowpass', freq: 2600, q: 0.8, attack: 0.001 });
+    this.noiseV({ dur: 0.02, vol: 0.3 * v, type: 'highpass', freq: 4500, q: 0.7, attack: 0.001 });
+    // body thump + sub weight
+    this.voice({ freq: heavy ? 150 : 180, slideTo: 40, dur: heavy ? 0.3 : 0.2, type: 'sine', vol: 0.5 * v, attack: 0.002 });
+    this.voice({ freq: 80, slideTo: 34, dur: 0.22, type: 'sine', vol: 0.3 * v, delay: 0.004 });
     this.voice({ freq: 320, slideTo: 110, dur: 0.1, type: 'square', vol: 0.12 * v, formants: [[900, 1.5, 1.4]] });
     // whooshing "waaah" tail
     this.noiseV({ dur: heavy ? 0.45 : 0.28, vol: 0.2 * v, type: 'bandpass', freq: 1400, freqTo: 260, q: 2.2, delay: 0.02, attack: 0.02 });
     if (heavy) this.voice({ freq: 1600, slideTo: 900, dur: 0.08, type: 'triangle', vol: 0.08, delay: 0.02 });
   }
 
+  /** Session 14: short air "whoosh" of the fist cutting through the air (start of every punch wind-up). */
+  punchSwing(): void {
+    const r = 0.92 + Math.random() * 0.16;
+    this.noiseV({ dur: 0.13, vol: 0.24, type: 'bandpass', freq: 520 * r, freqTo: 2600 * r, q: 1.5, attack: 0.04 });
+    this.noiseV({ dur: 0.09, vol: 0.09, type: 'highpass', freq: 3500 * r, q: 0.6, delay: 0.04, attack: 0.03 });
+  }
+
+  /** Session 14: crackling electric zap — fast buzzy saw blips, a 2-step mains buzz and bright spark noise. */
+  private electricZap(delay = 0): void {
+    for (let i = 0; i < 4; i++) {
+      const f = 1100 + Math.random() * 1500;
+      const d = delay + i * 0.028 + Math.random() * 0.01;
+      this.voice({ freq: f, slideTo: f * 0.3, dur: 0.045, type: 'sawtooth', vol: 0.06, delay: d, attack: 0.001 });
+      this.noiseV({ dur: 0.03, vol: 0.16, type: 'bandpass', freq: 4500 + Math.random() * 3000, q: 2.5, delay: d, attack: 0.001 });
+    }
+    this.voice({ freq: 120, dur: 0.14, type: 'square', vol: 0.05, delay, lowpass: 1800, vibrato: [60, 30] });
+  }
+
   /** #10 evo_levelup — bright, triumphant RPG level-up "ta-ta-TAAAA!" with shimmer. */
   evoLevelUp(): void {
+    this.duck(0.3, 1.8, 1.0);
     if (this.file('evo_levelup', 0.95)) return;
     const seq = [72, 76, 79];
     seq.forEach((n, i) => {
@@ -684,6 +830,13 @@ class Sfx {
     // rising shimmer + sparkles
     this.noiseV({ dur: 1.0, vol: 0.1, type: 'highpass', freq: 3000, freqTo: 9000, q: 0.6, attack: 0.3 });
     for (let i = 0; i < 12; i++) this.bell(2000 + Math.random() * 3000, 0.25, 0.035, at + 0.05 + i * 0.07);
+    // Session 14: the glorious finish — a bright bell chord rings out over a sparkling glockenspiel cascade
+    const end = at + 0.85;
+    for (const [n, v] of [[96, 0.11], [100, 0.08], [103, 0.07], [108, 0.05]] as const) this.bell(midi(n), 1.8, v, end);
+    [108, 103, 100, 96, 103, 100, 96, 91].forEach((n, i) => this.bell(midi(n), 0.35, 0.045, end + 0.08 + i * 0.055));
+    // fast shimmering trill on top + an airy swell that blooms then fades
+    for (let i = 0; i < 10; i++) this.voice({ freq: midi(i % 2 ? 100 : 103), dur: 0.09, vol: 0.03, delay: end + 0.5 + i * 0.045, attack: 0.002 });
+    this.noiseV({ dur: 1.4, vol: 0.07, type: 'highpass', freq: 7000, freqTo: 11000, q: 0.5, delay: end - 0.1, attack: 0.25, hold: 0.2 });
   }
 
   /** #11 caterpillar_walk — soft cute "dib" per crawl step (alternating pitch). */
@@ -696,9 +849,10 @@ class Sfx {
     this.noiseV({ dur: 0.02, vol: 0.015, type: 'bandpass', freq: 1500, q: 2 });
   }
 
-  /** #12 victory — proud fanfare "ta-ta-ta-TAAAA!". */
-  win(): void {
-    if (this.file('victory', 0.95)) return;
+  /** #12 victory — proud fanfare "ta-ta-ta-TAAAA!" (Session 14: optional `delay` so it follows the boss power-down). */
+  win(delay = 0): void {
+    this.duck(0.25, 2.2 + delay, 1.2);
+    if (this.file('victory', 0.95, 1, delay)) return;
     const notes: Array<[number, number, number]> = [
       [67, 0, 0.13],
       [67, 0.15, 0.13],
@@ -706,20 +860,21 @@ class Sfx {
       [72, 0.45, 1.2],
     ];
     for (const [n, d, len] of notes) {
-      this.brass(midi(n), len, 0.13, d, 0.6);
-      this.brass(midi(n - 5), len, 0.06, d, 0.6);
-      this.bell(midi(n + 12), Math.min(0.6, len), 0.05, d);
+      this.brass(midi(n), len, 0.13, d + delay, 0.6);
+      this.brass(midi(n - 5), len, 0.06, d + delay, 0.6);
+      this.bell(midi(n + 12), Math.min(0.6, len), 0.05, d + delay);
     }
     // closing chord + bass
-    for (const n of [64, 67, 72]) this.brass(midi(n), 1.1, 0.05, 0.47, 0.6);
-    this.voice({ freq: midi(48), dur: 0.15, type: 'triangle', vol: 0.22, delay: 0 });
-    this.voice({ freq: midi(43), dur: 0.15, type: 'triangle', vol: 0.22, delay: 0.3 });
-    this.voice({ freq: midi(36), dur: 1.2, type: 'triangle', vol: 0.26, delay: 0.45, hold: 0.5 });
-    this.noiseV({ dur: 1.0, vol: 0.12, type: 'highpass', freq: 6000, q: 0.6, delay: 0.45, attack: 0.01 });
+    for (const n of [64, 67, 72]) this.brass(midi(n), 1.1, 0.05, 0.47 + delay, 0.6);
+    this.voice({ freq: midi(48), dur: 0.15, type: 'triangle', vol: 0.22, delay });
+    this.voice({ freq: midi(43), dur: 0.15, type: 'triangle', vol: 0.22, delay: 0.3 + delay });
+    this.voice({ freq: midi(36), dur: 1.2, type: 'triangle', vol: 0.26, delay: 0.45 + delay, hold: 0.5 });
+    this.noiseV({ dur: 1.0, vol: 0.12, type: 'highpass', freq: 6000, q: 0.6, delay: 0.45 + delay, attack: 0.01 });
   }
 
   /** #13 gameover — classic descending "tee-tuu-tuu-tuuuuu" wah-wah. */
   lose(): void {
+    this.duck(0.25, 1.8, 1.0);
     if (this.file('gameover', 0.9)) return;
     const notes: Array<[number, number, number]> = [
       [71, 0, 0.2],
@@ -820,15 +975,31 @@ class Sfx {
     this.noise(0.07, 0.22, 'bandpass', 5000, 1.5);
   }
 
-  /** Big electrical blow-out for the boss defeat. */
-  shortCircuit(): void {
-    for (let i = 0; i < 8; i++) {
-      const f = 400 + Math.random() * 1400;
-      this.tone(f, 0.1, 'sawtooth', 0.06, f * 0.3, i * 0.06);
-      this.noise(0.06, 0.18, 'bandpass', 3000 + Math.random() * 3000, 2, i * 0.06);
+  /**
+   * Session 14: the AI Farmer dies — the machine powers down (a falling electric whine + dying mains hum),
+   * sparks fizzling out with thinning density, a final relay "clunk" and a hiss of escaping smoke.
+   * ~1.5 s long; the victory fanfare is scheduled to follow it.
+   */
+  bossPowerDown(): void {
+    this.duck(0.2, 1.6, 0.8);
+    // power-down whine sliding to nothing as the low-pass closes
+    this.voice({ freq: 1100, slideTo: 45, dur: 1.4, type: 'sawtooth', vol: 0.09, attack: 0.01, hold: 0.15, lowpass: 2200 });
+    this.voice({ freq: 560, slideTo: 28, dur: 1.5, type: 'square', vol: 0.05, attack: 0.01, hold: 0.1, lowpass: 1100 });
+    // mains hum dying out
+    this.voice({ freq: 120, slideTo: 35, dur: 1.25, type: 'sine', vol: 0.26, attack: 0.005, hold: 0.25 });
+    // spark fizzles: dense at first, thinning out
+    for (let i = 0; i < 16; i++) {
+      const d = Math.pow(i / 16, 1.6) * 1.5;
+      const v = 1 - i / 20;
+      const f = 3000 + Math.random() * 4000;
+      this.noiseV({ dur: 0.02 + Math.random() * 0.035, vol: 0.2 * v, type: 'bandpass', freq: f, q: 3, delay: d, attack: 0.001 });
+      if (i % 2 === 0) this.voice({ freq: f * 0.3, slideTo: f * 0.09, dur: 0.05, type: 'sawtooth', vol: 0.045 * v, delay: d, attack: 0.001 });
     }
-    this.tone(120, 0.9, 'sine', 0.3, 30, 0.1);
-    this.noise(0.8, 0.4, 'lowpass', 900, 0.7, 0.1);
+    // final relay clunk: the lights go out
+    this.voice({ freq: 180, slideTo: 60, dur: 0.12, type: 'square', vol: 0.1, delay: 1.35, lowpass: 800 });
+    this.noiseV({ dur: 0.08, vol: 0.3, type: 'lowpass', freq: 1200, q: 0.8, delay: 1.35, attack: 0.001 });
+    // smoke hiss
+    this.noiseV({ dur: 1.2, vol: 0.06, type: 'highpass', freq: 5000, freqTo: 3500, q: 0.6, delay: 0.3, attack: 0.25, hold: 0.3 });
   }
 
   gulp(): void {
@@ -855,6 +1026,7 @@ class Sfx {
   }
 
   grabbed(): void {
+    this.duck(0.4, 0.5, 0.8);
     this.squawk();
     this.noise(0.2, 0.25, 'bandpass', 1200, 2);
   }
@@ -868,6 +1040,7 @@ class Sfx {
 
   /** Lost a heart. */
   heartLost(): void {
+    this.duck(0.55, 0.25, 0.5);
     this.tone(520, 0.12, 'square', 0.16, 260);
     this.tone(260, 0.3, 'sawtooth', 0.12, 110, 0.1);
     this.noise(0.18, 0.3, 'lowpass', 900, 1);
@@ -976,14 +1149,17 @@ class Sfx {
     const target = this.pendingTrack ?? this.track;
     if (t === target && !restart) return;
     const now = this.ctx.currentTime;
-    this.musicBus.gain.cancelScheduledValues(now);
-    this.musicBus.gain.setTargetAtTime(0, now, 0.12);
     if (this.track === 0) {
       this.startTrack(t);
       return;
     }
+    // Session 14: smooth ~0.25 s fade of the old track, then the new one fades in from silence
+    const g = this.musicBus.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(0, now + MUSIC_FADE);
     this.pendingTrack = t;
-    this.switchAt = now + 0.45;
+    this.switchAt = now + MUSIC_FADE + 0.02;
   }
 
   /** Quieter music while paused. */
@@ -995,7 +1171,7 @@ class Sfx {
   }
 
   private musicLevel(): number {
-    return this.ducked ? 0.12 : 0.34;
+    return this.ducked ? MUSIC_PAUSED_VOL : MUSIC_VOL;
   }
 
   private stopMusicSrc(): void {
@@ -1009,10 +1185,23 @@ class Sfx {
     this.musicSrc = null;
   }
 
+  /** Disconnect the current track's gain: every note it already scheduled goes silent at once. */
+  private dropTrackGain(): void {
+    if (!this.trackGain) return;
+    this.trackGain.disconnect();
+    this.trackGain = null;
+  }
+
   private startTrack(t: MusicTrack): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus) return;
     this.stopMusicSrc();
+    // fresh gain per track, so leftover look-ahead notes of the old track can't bleed into the new one
+    this.dropTrackGain();
+    this.trackGain = ctx.createGain();
+    this.trackGain.connect(this.musicBus);
+    this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
+    this.musicBus.gain.setValueAtTime(0, ctx.currentTime);
     this.track = t;
     this.pendingTrack = null;
     this.step = 0;
@@ -1026,7 +1215,7 @@ class Sfx {
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
-      src.connect(this.musicBus);
+      src.connect(this.trackGain);
       src.start(ctx.currentTime + 0.02);
       this.musicSrc = src;
       this.musicFromFile = true;
@@ -1041,7 +1230,7 @@ class Sfx {
     if (!ctx || !this.musicBus) return;
     const now = ctx.currentTime;
     if (this.pendingTrack !== null && now >= this.switchAt) this.startTrack(this.pendingTrack);
-    if (this.track === 0) return;
+    if (this.track === 0 || !this.trackGain) return;
     // a BGM file finished loading after the synth version started: switch over to the real track
     if (!this.musicFromFile && this.pendingTrack === null && this.buffers.has(BGM_KEY[this.track])) {
       this.startTrack(this.track);
@@ -1115,7 +1304,7 @@ class Sfx {
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.setValueAtTime(vol, t + Math.max(0.01, dur * 0.4));
     g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.04, dur));
-    o.connect(f).connect(g).connect(this.musicBus!);
+    o.connect(f).connect(g).connect(this.trackGain!);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -1131,7 +1320,7 @@ class Sfx {
     g.gain.linearRampToValueAtTime(vol, t + Math.min(0.35, dur * 0.3));
     g.gain.setValueAtTime(vol, t + dur * 0.75);
     g.gain.linearRampToValueAtTime(0.0001, t + dur);
-    f.connect(g).connect(this.musicBus!);
+    f.connect(g).connect(this.trackGain!);
     for (const det of [-6, 6]) {
       const o = ctx.createOscillator();
       o.type = type;
@@ -1153,7 +1342,7 @@ class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-    o.connect(g).connect(this.musicBus!);
+    o.connect(g).connect(this.trackGain!);
     o.start(t);
     o.stop(t + 0.22);
   }
@@ -1171,7 +1360,7 @@ class Sfx {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.musicBus!);
+    src.connect(f).connect(g).connect(this.trackGain!);
     src.start(t, Math.random() * 0.8);
     src.stop(t + dur + 0.05);
   }
@@ -1182,7 +1371,7 @@ class Sfx {
    * the odd bird in Phase 2. Skipped while a real BGM file is playing (it carries its own ambience).
    */
   ambient(dt: number): void {
-    if (!this.ctx || !this.musicBus || this.track === 0 || this.musicFromFile || this.track === 3) return;
+    if (!this.ctx || !this.trackGain || this.track === 0 || this.musicFromFile || this.track === 3) return;
     this.birdTimer -= dt;
     if (this.birdTimer <= 0) {
       this.birdTimer = this.track === 1 ? 5 + Math.random() * 7 : 9 + Math.random() * 9;
@@ -1199,7 +1388,7 @@ class Sfx {
 
   /** A short warble of 2-5 chirps (FM-ish sine sweeps), quiet and a little "far away". */
   private birdSong(): void {
-    const dest = this.musicBus!;
+    const dest = this.trackGain!;
     const base = 2300 + Math.random() * 1400;
     const n = 2 + Math.floor(Math.random() * 4);
     const style = Math.random();
@@ -1220,7 +1409,7 @@ class Sfx {
 
   /** "Cock-a-doodle-doo!" — 4 formant-filtered syllables, the last one long with vibrato. */
   private roosterCrow(): void {
-    const dest = this.musicBus!;
+    const dest = this.trackGain!;
     const syl: Array<[number, number, number]> = [
       [0.13, 480, 620],
       [0.11, 600, 660],
