@@ -88,6 +88,10 @@ export class Game {
   private slowScale = 1;
   /** Camera shake amplitude (world units), decays quickly. */
   private shake = 0;
+  /** Session 12: sustained rumble (boss ground slam) — keeps the shake up and eases it out over its duration. */
+  private rumbleT = 0;
+  private rumbleDur = 1;
+  private rumbleAmp = 0;
   private readonly shakeOff = new THREE.Vector3();
   /** Consecutive fast bites (raises the crunch pitch). */
   private chompCombo = 0;
@@ -243,6 +247,8 @@ export class Game {
     this.slowT = 0;
     this.slowScale = 1;
     this.shake = 0;
+    this.rumbleT = 0;
+    this.rumbleAmp = 0;
     this.chompCombo = 0;
     this.lastChompAt = -10;
     this.wasHidden = false;
@@ -354,6 +360,12 @@ export class Game {
     if (!this.paused) this.update(this.timeControl(dt));
     sfx.updateMusic();
 
+    // sustained rumble (real time, so it keeps shaking through the hitstop) eases out quadratically
+    if (!this.paused && this.rumbleT > 0) {
+      this.rumbleT = Math.max(0, this.rumbleT - dt);
+      const k = this.rumbleT / this.rumbleDur;
+      this.shake = Math.max(this.shake, this.rumbleAmp * k * k);
+    }
     // camera shake is applied only for the render, so it never feeds back into the follow camera
     if (!this.paused && this.shake > 0.0005) {
       const a = this.shake;
@@ -392,6 +404,13 @@ export class Game {
 
   private addShake(amount: number): void {
     this.shake = Math.max(this.shake, amount);
+  }
+
+  /** Strong shake held for `seconds`, easing out (unlike addShake's instant kick). */
+  private addRumble(amount: number, seconds: number): void {
+    if (this.rumbleT > 0 && this.rumbleAmp * (this.rumbleT / this.rumbleDur) ** 2 > amount) return;
+    this.rumbleAmp = amount;
+    this.rumbleDur = this.rumbleT = seconds;
   }
 
   /** The current player form. */
@@ -1235,10 +1254,19 @@ export class Game {
         this.hud.showToast('SLAM incoming — get out of the red circle!', 1.1);
         break;
       case 'slam': {
-        sfx.slam();
+        // Session 12: full ground-slam impact — crack decal, flying debris, double shockwave, flash,
+        // hitstop and a heavy rumble (felt even when the player dodged). Damage / timing / radius unchanged.
+        sfx.groundSlam();
+        this.effects.groundSlam(this.tmpV.set(boss.pos.x, 0, boss.pos.z), CONFIG.boss.slamRadius);
+        this.hitStop(0.06);
+        this.addRumble(0.34, 0.42);
+        this.hud.flashScreen('radial-gradient(circle, rgba(255,214,150,0.38), rgba(255,120,40,0.12) 65%, transparent)');
         const at = this.tmpV.set(boss.pos.x, 0.15, boss.pos.z);
         this.particles.burst(at, { count: 26, color: 0x9a6a3f, speed: 5.5, up: 2.2, size: 0.1, life: 0.7 });
         this.particles.burst(at, { count: 10, color: 0xfff4dc, speed: 4, up: 1, size: 0.14, grow: 3, life: 0.6, translucent: true, gravity: 0, drag: 3 });
+        // billowing dust cloud rolling out with the shockwave
+        this.particles.burst(at, { count: 16, color: 0xc9a77c, speed: 6, up: 0.6, size: 0.2, grow: 4, life: 0.9, translucent: true, gravity: -0.6, drag: 2.6 });
+        this.particles.burst(at, { count: 8, color: 0xe3cfae, speed: 1.6, up: 2.4, size: 0.24, grow: 3.5, life: 1.1, translucent: true, gravity: -0.4, drag: 1.5 });
         if (boss.slamHits(this.human.pos)) this.damagePlayer('boss', boss.pos);
         else this.hud.showToast('He’s dazed — PUNCH!', 1.2);
         break;

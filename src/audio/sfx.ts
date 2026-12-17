@@ -907,6 +907,30 @@ class Sfx {
     this.noise(0.45, 0.5, 'lowpass', 500, 0.8);
   }
 
+  /**
+   * Session 12: boss ground slam — deep sub-bass boom + punchy transient, a falling low-pass rumble,
+   * cracking stone / splitting earth, and a scatter of dirt clods landing after.
+   */
+  groundSlam(): void {
+    // body: sub thump + chest punch + long rumble tail
+    this.tone(72, 0.65, 'sine', 0.42, 26);
+    this.tone(150, 0.14, 'triangle', 0.26, 48);
+    this.voice({ freq: 46, dur: 1.1, type: 'sine', vol: 0.2, slideTo: 30, delay: 0.04, attack: 0.03, hold: 0.2 });
+    // earth burst: low-passed noise sweeping down
+    this.noiseV({ dur: 0.8, vol: 0.5, type: 'lowpass', freq: 1400, freqTo: 110, q: 0.8, attack: 0.003 });
+    // stone cracking: a sharp snap, then fast splintering crackles
+    this.noiseV({ dur: 0.06, vol: 0.3, type: 'highpass', freq: 2200, q: 0.7, attack: 0.001 });
+    for (let i = 0; i < 6; i++) {
+      this.noise(0.03 + Math.random() * 0.04, 0.1 + Math.random() * 0.08, 'bandpass', 1500 + Math.random() * 2600, 2.5, 0.02 + i * 0.035 + Math.random() * 0.02, 0.001);
+    }
+    // gravelly grind of the ground splitting
+    this.noiseV({ dur: 0.45, vol: 0.12, type: 'bandpass', freq: 650, freqTo: 300, q: 1.4, delay: 0.05, attack: 0.02 });
+    // dirt clods / pebbles landing around the crater
+    for (let i = 0; i < 7; i++) {
+      this.noise(0.04, 0.05 + Math.random() * 0.05, 'bandpass', 600 + Math.random() * 900, 1.8, 0.45 + Math.random() * 0.45, 0.002);
+    }
+  }
+
   bossRoar(): void {
     this.tone(110, 0.9, 'sawtooth', 0.14, 70);
     this.tone(166, 0.9, 'sawtooth', 0.1, 90, 0.05);
