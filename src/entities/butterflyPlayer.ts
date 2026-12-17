@@ -130,8 +130,22 @@ export class ButterflyPlayer {
     this.vel.z += (wish.z * B.speed - this.vel.z) * k;
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     // face the flight direction (smooth); `turn` = normalised yaw rate, drives the bank + wing tilt
+    // Hotfix: steer toward the held direction immediately (intent), the dash while dodging, otherwise the
+    // actual velocity — so the head always points where it's really flying, from the very first frame
     const prevYaw = this.yaw;
-    if (this.speed > 0.4) this.yaw = dampAngle(this.yaw, Math.atan2(this.vel.x, this.vel.z), B.faceTurn, dt);
+    let hx = 0;
+    let hz = 0;
+    if (this.dodgeT > 0) {
+      hx = this.dodgeDir.x;
+      hz = this.dodgeDir.z;
+    } else if (moving) {
+      hx = wish.x;
+      hz = wish.z;
+    } else if (this.speed > 0.4) {
+      hx = this.vel.x;
+      hz = this.vel.z;
+    }
+    if (hx !== 0 || hz !== 0) this.yaw = wrapAngle(dampAngle(this.yaw, Math.atan2(hx, hz), B.faceTurn, dt));
     const rate = dt > 0 ? wrapAngle(this.yaw - prevYaw) / dt : 0;
     this.turn += (clamp(rate / B.turnSpeed, -1, 1) - this.turn) * (1 - Math.exp(-B.turnResponse * dt));
     // Flutter Dodge dash: fast burst that eases out
@@ -408,7 +422,8 @@ export class ButterflyPlayer {
     const roll = this.dodgeT > 0 ? (1 - dodgeK) * Math.PI * 2 * this.rollSign() : 0;
     // bank into turns (and a touch more at speed)
     const bank = -this.turn * (0.4 + Math.min(1, Math.abs(this.speed) / CONFIG.butterfly.speed) * 0.2);
-    b.root.rotation.set(pitch, this.yaw + this.feedYaw + sw.twist, bank + rock + roll + sw.roll);
+    // 'YXZ': heading first (model head = +Z points along the flight direction), then nose pitch, then bank
+    b.root.rotation.set(pitch, this.yaw + this.feedYaw + sw.twist, bank + rock + roll + sw.roll, 'YXZ');
     // tiny squash on each jab; stretched long and thin while dashing
     const sc = CONFIG.butterfly.scale;
     const st = Math.sin(dodgeK * Math.PI) * 0.18;

@@ -1,0 +1,107 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Hotfix ด่วน (Phase 2 ผีเสื้อหันหน้าไม่ได้):                                           
+  ตรวจสอบ src/entities/butterflyPlayer.ts และ src/game/loop.ts หลังเปลี่ยนเป็น      
+  Camera-Relative Movement ตอนนี้เวลาบิน W/A/S/D ตัวผีเสื้อไม่หันหน้าตามทิศที่บิน             
+  (เช็กการอัปเดต yaw / rotation.y ให้หมุนตามเวกเตอร์ความเร็ว Math.atan2(vx, vz)       
+  อย่างลื่นๆ โดยคงทิศหัวโมเดล butterfly.glb ให้หันไปด้านหน้าตามทิศบินจริง)                  
+  แก้เสร็จแล้วรัน npx tsc --noEmit และ npm run build ให้ผ่าน 0 error แล้วหยุดเตือนฉัน     
+  /export ai-logs/claude-kit-1217-10.txt เพื่อ commit + push ทันที                  
+
+  Searched for 2 patterns, read 1 file, listed 1 directory, ran 2 shell commands (ctrl+o to expand)
+
+● Movement and the yaw math look right on first read, so I'm checking the GLB
+  wrapper and the Euler order next.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● Yaw already uses atan2 with dampAngle, so I'm hardening it in three places:
+  heading will snap to the held direction immediately, follow the dash during a
+  dodge, and switch Euler order to YXZ so yaw applies first. · summary
+
+● Update(src\entities\butterflyPlayer.ts)
+  ⎿  Added 15 lines, removed 1 line
+      130      this.vel.z += (wish.z * B.speed - this.vel.z) * k;
+      131      this.speed = Math.hypot(this.vel.x, this.vel.z);
+      132      // face the flight direction (smooth); `turn` = normalised
+            yaw rate, drives the bank + wing tilt
+      133 +    // Hotfix: steer toward the held direction immediately (in
+          +tent), the dash while dodging, otherwise the                  
+      134 +    // actual velocity — so the head always points where it's 
+          +really flying, from the very first frame                      
+      135      const prevYaw = this.yaw;
+      134 -    if (this.speed > 0.4) this.yaw = dampAngle(this.yaw, Math.
+          -atan2(this.vel.x, this.vel.z), B.faceTurn, dt);               
+      136 +    let hx = 0;                                               
+      137 +    let hz = 0;                                               
+      138 +    if (this.dodgeT > 0) {                                    
+      139 +      hx = this.dodgeDir.x;                                   
+      140 +      hz = this.dodgeDir.z;                                   
+      141 +    } else if (moving) {                                      
+      142 +      hx = wish.x;                                            
+      143 +      hz = wish.z;                                            
+      144 +    } else if (this.speed > 0.4) {                            
+      145 +      hx = this.vel.x;                                        
+      146 +      hz = this.vel.z;                                        
+      147 +    }                                                         
+      148 +    if (hx !== 0 || hz !== 0) this.yaw = wrapAngle(dampAngle(t
+          +his.yaw, Math.atan2(hx, hz), B.faceTurn, dt));                
+      149      const rate = dt > 0 ? wrapAngle(this.yaw - prevYaw) / dt :
+            0;
+      150      this.turn += (clamp(rate / B.turnSpeed, -1, 1) - this.turn
+           ) * (1 - Math.exp(-B.turnResponse * dt));
+      151      // Flutter Dodge dash: fast burst that eases out
+
+● Update(src\entities\butterflyPlayer.ts)
+  ⎿  Added 2 lines, removed 1 line
+      422      const roll = this.dodgeT > 0 ? (1 - dodgeK) * Math.PI * 2
+           * this.rollSign() : 0;
+      423      // bank into turns (and a touch more at speed)
+      424      const bank = -this.turn * (0.4 + Math.min(1, Math.abs(this
+           .speed) / CONFIG.butterfly.speed) * 0.2);
+      425 -    b.root.rotation.set(pitch, this.yaw + this.feedYaw + sw.tw
+          -ist, bank + rock + roll + sw.roll);                           
+      425 +    // 'YXZ': heading first (model head = +Z points along the 
+          +flight direction), then nose pitch, then bank                 
+      426 +    b.root.rotation.set(pitch, this.yaw + this.feedYaw + sw.tw
+          +ist, bank + rock + roll + sw.roll, 'YXZ');                    
+      427      // tiny squash on each jab; stretched long and thin while 
+           dashing
+      428      const sc = CONFIG.butterfly.scale;
+      429      const st = Math.sin(dodgeK * Math.PI) * 0.18;
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I fixed the butterfly's facing in Phase 2. npx tsc --noEmit and npm run build
+  both pass with 0 errors, but I haven't flown it in the browser yet. Please
+  check it in-game before you commit.
+
+  What I found: the turning code was already there (Math.atan2(vel.x, vel.z)
+  smoothed toward the target angle), and nothing in src/game/loop.ts overwrites
+  the model's rotation. I couldn't pin down one clear cause, so I tightened the
+  places that could make it look like it doesn't turn. Only
+  src/entities/butterflyPlayer.ts changed:
+
+  1. Which direction it faces (in move()):
+     - While a key is held, the head turns toward the W/A/S/D direction right
+       away. Before, it waited for velocity to build up and only turned once
+       speed passed 0.4.
+     - During a dodge, it faces the dash direction.
+     - When you let go of the keys, it keeps facing the way it's still drifting.
+     - It still turns smoothly at the rate set by faceTurn: 12.
+  2. Rotation order: changed to 'YXZ', so the model turns to its heading first,
+     then tilts its nose and banks. With the old default order, a turn of about
+     90° made the nose-down tilt look like a sideways roll and threw off the
+     heading. The boss already uses this order.
+  3. The butterfly.glb setup is unchanged. The yaw = π setting from Session 5
+     already points the head along the direction of travel.
+
+  To commit, run /export ai-logs/claude-kit-1217-10.txt first, then tell me to
+  commit and push.
+
+✻ Cooked for 1m 23s · done 12:19 PM
