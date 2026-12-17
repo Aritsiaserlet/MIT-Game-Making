@@ -19,7 +19,7 @@ export class Menus {
   private readonly gameover: HTMLDivElement;
   private readonly parent: HTMLElement;
   private readonly playBtn: HTMLButtonElement;
-  private readonly muteBtn: HTMLButtonElement;
+  private readonly muteBtns: HTMLButtonElement[];
   private readonly load: HTMLDivElement;
   private readonly loadFill: HTMLElement;
   private readonly loadText: HTMLElement;
@@ -60,13 +60,17 @@ export class Menus {
     this.pause = this.overlay(
       parent,
       'pause-screen',
-      `<div class="card small">
+      `<button class="btn-round title-mute" title="Mute (M)" aria-label="Mute">${ICONS.soundOn}</button>
+      <div class="card small">
+        <div class="logo medal pause-medal">${ICONS.pause}</div>
         <h2 class="cozy-title cozy-stroke-lg">Paused</h2>
         <p class="tagline">${TAGLINE}</p>
         <div class="btn-row">
-          <button class="btn primary resume">Resume</button>
-          <button class="btn wood restart">Restart</button>
-        </div></div>`,
+          <button class="btn primary resume">RESUME</button>
+          <button class="btn wood restart">RESTART</button>
+        </div>
+        <p class="pause-hint">Press <kbd>P</kbd> or <kbd>Esc</kbd> to continue</p>
+      </div>`,
     );
     this.victory = this.overlay(
       parent,
@@ -91,14 +95,19 @@ export class Menus {
         <p class="tagline">Humanity is counting on you — try again!</p>
         <button class="btn primary restart">PLAY AGAIN</button></div>`,
     );
-    this.muteBtn = this.title.querySelector<HTMLButtonElement>('.title-mute')!;
+    this.muteBtns = [
+      this.title.querySelector<HTMLButtonElement>('.title-mute')!,
+      this.pause.querySelector<HTMLButtonElement>('.title-mute')!,
+    ];
     this.setMuted(sfx.muted);
-    this.muteBtn.addEventListener('click', () => {
-      sfx.unlock();
-      const m = sfx.toggleMute();
-      this.setMuted(m);
-      this.h?.onMuteChanged?.(m);
-    });
+    for (const btn of this.muteBtns) {
+      btn.addEventListener('click', () => {
+        sfx.unlock();
+        const m = sfx.toggleMute();
+        this.setMuted(m);
+        this.h?.onMuteChanged?.(m);
+      });
+    }
     this.playBtn = this.title.querySelector<HTMLButtonElement>('.play')!;
     this.load = this.title.querySelector<HTMLDivElement>('.load')!;
     this.loadFill = this.load.querySelector<HTMLElement>('.load-bar i')!;
@@ -117,7 +126,8 @@ export class Menus {
   }
 
   setMuted(muted: boolean): void {
-    this.muteBtn.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
+    const icon = muted ? ICONS.soundOff : ICONS.soundOn;
+    for (const btn of this.muteBtns) btn.innerHTML = icon;
   }
 
   /**
@@ -200,11 +210,13 @@ function fmt(t: number): string {
 
 const FORM_ICON = { 1: 'caterpillar', 2: 'butterfly', 3: 'human' } as const;
 
-/** Box-free stat strip: `Score 3,450 · Time 2:18 · Phase 3/3`. */
+/** Clean 3-column typographic stat strip (zero nested boxes). */
 function statsHtml(s: RunSummary): string {
-  return `<span>Score <b>${s.score.toLocaleString('en-US')}</b></span><i class="sep">·</i>
-    <span>Time <b>${fmt(s.time)}</b></span><i class="sep">·</i>
-    <span>Phase <b>${s.stage}/3</b></span>`;
+  return `<div class="stat"><span class="stat-k">Score</span><b class="stat-v">${s.score.toLocaleString('en-US')}</b></div>
+    <i class="stat-div" aria-hidden="true"></i>
+    <div class="stat"><span class="stat-k">Time</span><b class="stat-v">${fmt(s.time)}</b></div>
+    <i class="stat-div" aria-hidden="true"></i>
+    <div class="stat"><span class="stat-k">Phase</span><b class="stat-v">${s.stage}<small>/3</small></b></div>`;
 }
 
 /** Open 3-phase summary row (✔ done · ✖ failed here · locked). */

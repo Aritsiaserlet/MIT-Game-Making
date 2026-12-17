@@ -106,13 +106,13 @@ export class Hud {
         </div>
       </div>
       <div class="badge hidden-badge"><span class="icon">${ICONS.leaf}</span>HIDDEN</div>
-      <div class="badge spotted-badge">Spotted!</div>
+      <div class="badge spotted-badge"><span class="icon">${ICONS.alert}</span>SPOTTED!</div>
       <div class="eat-prompt">
         <div class="eat-row1">
           <span class="eat-mouse">${ICONS.mouseClick}</span>
           <span class="eat-title cozy-stroke-md">Click to Chomp!</span>
         </div>
-        <div class="eat-row2"><span class="bites"></span><span class="bite-count cozy-stroke-sm">0/8</span></div>
+        <div class="eat-row2"><span class="bites"></span><span class="bite-count cozy-stroke-sm"></span></div>
         <div class="eat-row3 cozy-stroke-sm"><kbd>WASD</kbd> to flee</div>
       </div>
       <div class="qte">
@@ -186,7 +186,7 @@ export class Hud {
     this.phaseLabel.textContent = label;
     this.formIcon.innerHTML = ICONS[icon];
     this.goal.textContent = objective;
-    this.hint.textContent = hint;
+    this.hint.innerHTML = formatHintHtml(hint);
   }
 
   setObjective(text: string): void {
@@ -304,6 +304,7 @@ export class Hud {
 
   setQte(visible: boolean, fill = 0, timeFrac = 1): void {
     this.qte.classList.toggle('show', visible);
+    this.root.classList.toggle('qte-on', visible);
     if (!visible) return;
     this.qteFill.style.width = `${Math.min(100, fill * 100)}%`;
     this.qteTime.style.width = `${Math.max(0, timeFrac * 100)}%`;
@@ -351,6 +352,7 @@ export class Hud {
   setPaused(paused: boolean): void {
     this.pauseBtn.innerHTML = paused ? ICONS.play : ICONS.pause;
     this.root.classList.toggle('paused', paused);
+    this.root.parentElement?.classList.toggle('is-paused', paused);
   }
 
   setMuted(muted: boolean): void {
@@ -453,7 +455,8 @@ export class Hud {
     this.setDodge(-1);
     this.danger.style.opacity = '0';
     for (const el of [this.toast, this.banner, this.gacha]) el.classList.remove('show');
-    this.root.classList.remove('banner-on', 'paused');
+    this.root.classList.remove('banner-on', 'paused', 'qte-on');
+    this.root.parentElement?.classList.remove('is-paused');
     this.toastTimer = this.bannerTimer = this.gachaTimer = 0;
     this.damage.classList.remove('on', 'light');
     this.flash.classList.remove('on');
@@ -461,4 +464,15 @@ export class Hud {
     this.spottedFlash.classList.remove('on');
     this.spottedPop.classList.remove('on');
   }
+}
+
+/** Formats a "WASD Move · Click Eat · Space Escape" hint string with crisp inline <kbd> chips. */
+function formatHintHtml(hint: string): string {
+  return hint
+    .split(' · ')
+    .map((part) => {
+      const m = part.match(/^(WASD|W\/S|A\/D|Click|Left-Click|Space)\s+(.+)$/);
+      return m ? `<span class="hint-item"><kbd>${m[1]}</kbd> ${m[2]}</span>` : `<span class="hint-item">${part}</span>`;
+    })
+    .join('<span class="hint-sep">·</span>');
 }

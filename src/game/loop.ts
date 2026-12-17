@@ -1062,7 +1062,11 @@ export class Game {
       this.run.cabbagesEaten++;
       sfx.gulp();
       this.gacha = { t: 0, blips: 0 };
-      this.hud.showGacha('<div class="g-title">🎲 SALT … or WEAPON?</div>', 'rolling', CONFIG.gacha.rollTime + 0.2);
+      this.hud.showGacha(
+        `<div class="g-title"><span class="g-inline">${ICONS.saltShaker}</span> SALT … or WEAPON <span class="g-inline">${ICONS.bat}</span></div>`,
+        'rolling',
+        CONFIG.gacha.rollTime + 0.2,
+      );
     }
   }
 
@@ -2041,7 +2045,7 @@ export class Game {
       L.setHtml(this.cureTarget.hp > 1 ? `Click to BONK! <span class="dim">(${this.cureTarget.hp} left)</span>` : 'Click to CURE!');
       L.show(v.set(this.cureTarget.pos.x, 2.4, this.cureTarget.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 2 && c) {
-      L.setHtml('Click to eat! <span class="dim">🧂 or ✨?</span>');
+      L.setHtml('Click to eat! <span class="dim">Salt or Bat?</span>');
       L.show(v.set(c.pos.x, 1.05 * c.scale + 0.25, c.pos.z), this.camera, w, h);
     } else if (this.phase === 'playing' && this.run.stage === 3 && this.boss.vulnerable) {
       L.setHtml('★ PUNCH! ★');

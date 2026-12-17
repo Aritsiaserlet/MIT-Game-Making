@@ -36,6 +36,9 @@ export const ICONS = {
 
   /** Golden farm trophy (victory). */
   trophy: `<svg viewBox="0 0 48 48" aria-hidden="true"><g stroke="${C}" stroke-width="2.4" stroke-linejoin="round"><path d="M13 10H6.5c0 7 3 11 8.6 11.6M35 10h6.5c0 7-3 11-8.6 11.6" fill="none" stroke-linecap="round"/><path d="M12 5h24v9c0 8-5.2 13-12 13S12 22 12 14z" fill="#FFE26A"/><path d="M20.5 27h7l1.2 7h-9.4z" fill="#F0A21E"/><rect x="14" y="34" width="20" height="5.5" rx="2" fill="#F0A21E"/><rect x="11" y="39.5" width="26" height="5.5" rx="2" fill="#C47A44"/></g><path d="M16 8v6c0 3 1 5.6 2.8 7.6" stroke="#FFF7C2" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M24 9.6l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="#FFFDF7" stroke="${C}" stroke-width="1.5" stroke-linejoin="round"/><path d="M19 41.6h10" stroke="#E9A56E" stroke-width="1.6" stroke-linecap="round"/><path d="M42 3.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9zM5 26l.7 1.5 1.5.7-1.5.7L5 30.4l-.7-1.5-1.5-.7 1.5-.7z" fill="#FFE26A" stroke="${C}" stroke-width=".9"/></svg>`,
+
+  /** Exclamation alert emblem (spotted badge). */
+  alert: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#FFFDF7" stroke="#8F1D2C" stroke-width="2.2"/><rect x="10.4" y="5.8" width="3.2" height="7.6" rx="1.6" fill="#E03E52"/><circle cx="12" cy="16.8" r="1.8" fill="#E03E52"/></svg>`,
 };
 
 export type IconName = keyof typeof ICONS;
