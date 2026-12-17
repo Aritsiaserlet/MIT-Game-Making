@@ -849,21 +849,120 @@ kbd {
 }
 
 /* ---------------- Screen effects ---------------- */
+/* Damage flash (Session 10: stronger — heavy red edge + red wash, double pulse) */
 .damage-vignette {
   position: absolute;
   inset: 0;
-  box-shadow: inset 0 0 120px 30px rgba(255, 60, 40, 0.65);
+  pointer-events: none;
+  box-shadow: inset 0 0 160px 55px rgba(255, 30, 20, 0.85);
+  background: radial-gradient(ellipse at center, rgba(255, 40, 30, 0.12) 35%, rgba(200, 0, 0, 0.5));
   opacity: 0;
 }
 .damage-vignette.on {
-  animation: dmg 0.35s ease-out;
+  animation: dmg 0.6s ease-out;
+}
+.damage-vignette.on.light {
+  animation: dmg-light 0.3s ease-out;
 }
 @keyframes dmg {
   0% {
     opacity: 1;
   }
+  18% {
+    opacity: 0.45;
+  }
+  32% {
+    opacity: 0.9;
+  }
   100% {
     opacity: 0;
+  }
+}
+@keyframes dmg-light {
+  0% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Spotted by an enemy: lingering soft red edge + one-shot alert flash + "SPOTTED!" pop */
+.spotted-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 110px 26px rgba(235, 35, 30, 0.55);
+  transition: opacity 0.08s linear;
+}
+.spotted-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 150px 50px rgba(255, 30, 25, 0.9);
+  background: radial-gradient(ellipse at center, transparent 50%, rgba(220, 0, 0, 0.32));
+}
+.spotted-flash.on {
+  animation: spotted-flash 0.75s ease-out;
+}
+@keyframes spotted-flash {
+  0% {
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.25;
+  }
+  38% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.spotted-pop {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  transform: translate(-50%, -50%) scale(0.6);
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 52px;
+  letter-spacing: 3px;
+  color: #ff4a3a;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.spotted-pop.on {
+  animation: spotted-pop 0.95s cubic-bezier(0.34, 1.6, 0.64, 1);
+}
+@keyframes spotted-pop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5) rotate(-6deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.18) rotate(3deg);
+  }
+  30% {
+    transform: translate(-50%, -50%) scale(1) rotate(-2deg);
+  }
+  42% {
+    transform: translate(calc(-50% + 5px), -50%) scale(1) rotate(1deg);
+  }
+  50% {
+    transform: translate(calc(-50% - 5px), -50%) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(0.92);
   }
 }
 .danger-vignette {
@@ -1568,6 +1667,9 @@ h2.cozy-title {
 @media (max-width: 760px) {
   .bars {
     width: 160px;
+  }
+  .spotted-pop {
+    font-size: 36px;
   }
   .goal,
   .hint {

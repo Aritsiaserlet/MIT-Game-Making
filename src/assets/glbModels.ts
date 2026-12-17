@@ -14,7 +14,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
  *   to MODEL_SPECS below (the keys `human` and `cabbage` are already wired up in the factory).
  */
 
-export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' | 'farmer' | 'human' | 'cabbage' | 'bat';
+export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' | 'farmer' | 'human' | 'cabbage' | 'bat' | 'scarecrow';
 
 export interface ModelSpec {
   /** File name inside `public/models/` (loaded via the relative URL `./models/<file>`). */
@@ -70,6 +70,9 @@ export const MODEL_SPECS: Partial<Record<ModelKey, ModelSpec>> = {
    *  spiked barrel at the top). Normalized to 1 unit tall here; the wrist pivot, tilt fix and real size
    *  are set in `createBatWeapon()` (modelFactory.ts) + CONFIG.butterfly.bat. */
   bat: { file: 'butterfly bat.glb', fit: 'height', size: 1, face: 'none' },
+  /** Farm scenery: the scarecrow left of the field (replaces the old code-built one). Tripo exports face +Z,
+   *  so no extra yaw. 2.9 tall: a head taller than the 1.1 fence, about as tall as the 3.0 farmer. */
+  scarecrow: { file: 'scare.glb', fit: 'height', size: 2.9, face: 'none' },
 };
 
 interface Template {
@@ -117,6 +120,8 @@ export function preloadModels(onProgress?: (p: number) => void): Promise<void> {
             (gltf) => {
               try {
                 templates.set(key, buildTemplate(gltf.scene, gltf.animations, spec));
+                const names = gltf.animations.map((c) => c.name);
+                console.info(`[models] ${spec.file}: ${names.length ? `clips ${names.join(', ')}` : 'no clips -> procedural animation'}`);
               } catch (err) {
                 console.warn(`[models] ${spec.file} could not be prepared, using procedural model`, err);
               }
@@ -250,12 +255,131 @@ function buildTemplate(scene: THREE.Group, clips: THREE.AnimationClip[], spec: M
 }
 
 // ---------------------------------------------------------------------------
-// Instances
+// Instances + embedded animation clips
 // ---------------------------------------------------------------------------
+/**
+ * Gameplay animation states a character can be in. Entities report one per frame via `rig.setAnim()`;
+ * if the GLB has a matching clip it is played (cross-faded), otherwise the procedural bone animation runs.
+ */
+export type AnimState =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'attack'
+  | 'windup'
+  | 'hit'
+  | 'stunned'
+  | 'celebrate'
+  | 'eat'
+  | 'hide'
+  | 'struggle'
+  | 'dodge'
+  | 'fall';
+
+/**
+ * ▶ CLIP NAME MATCHING — which clip names (case-insensitive) count as each state. The first matching
+ * pattern wins, so put the most specific names first. Add names here if a new `.glb` uses other words.
+ */
+const CLIP_ALIASES: Record<AnimState, RegExp[]> = {
+  idle: [/idle/i, /breath/i, /stand/i, /hover/i, /fly/i],
+  walk: [/walk/i, /crawl/i, /fly/i, /move/i],
+  run: [/run/i, /sprint/i, /chase/i, /walk/i],
+  attack: [/attack/i, /punch/i, /spray/i, /shoot/i, /swing/i, /hit(?!_?react)/i, /peck/i],
+  windup: [/wind.?up/i, /charge/i, /crouch/i, /aim/i],
+  hit: [/hit.?react/i, /hurt/i, /damage/i, /flinch/i],
+  stunned: [/dizzy/i, /stun/i, /daze/i],
+  celebrate: [/cheer/i, /celebrat/i, /victory/i, /dance/i, /jump/i],
+  eat: [/eat/i, /chew/i, /bite/i, /peck/i],
+  hide: [/hide/i, /crouch/i, /sneak/i],
+  struggle: [/struggle/i, /wiggle/i, /flail/i],
+  dodge: [/dodge/i, /roll/i, /dash/i],
+  fall: [/death/i, /die/i, /fall/i, /knock/i],
+};
+
+/** States that play once and hold the last frame instead of looping. */
+const ONE_SHOT: ReadonlySet<AnimState> = new Set<AnimState>(['attack', 'hit', 'fall']);
+
+/**
+ * Per-instance clip player: owns its own AnimationMixer (bound to that clone's skeleton, so the 4 chickens
+ * never share or freeze each other's animation) and cross-fades between clips as the state changes.
+ */
+export class ClipPlayer {
+  readonly mixer: THREE.AnimationMixer;
+  private readonly byState = new Map<AnimState, THREE.AnimationAction | null>();
+  private current: THREE.AnimationAction | null = null;
+  private state: AnimState | null = null;
+
+  constructor(
+    root: THREE.Object3D,
+    private readonly clips: THREE.AnimationClip[],
+  ) {
+    this.mixer = new THREE.AnimationMixer(root);
+  }
+
+  private action(s: AnimState): THREE.AnimationAction | null {
+    if (this.byState.has(s)) return this.byState.get(s)!;
+    let clip: THREE.AnimationClip | undefined;
+    for (const re of CLIP_ALIASES[s]) {
+      clip = this.clips.find((c) => re.test(c.name));
+      if (clip) break;
+    }
+    const a = clip ? this.mixer.clipAction(clip) : null;
+    if (a && ONE_SHOT.has(s)) {
+      a.setLoop(THREE.LoopOnce, 1);
+      a.clampWhenFinished = true;
+    }
+    this.byState.set(s, a);
+    return a;
+  }
+
+  /** Does the file have a clip for this state? */
+  has(s: AnimState): boolean {
+    return this.action(s) !== null;
+  }
+
+  /** True while a clip (not the procedural fallback) is driving the skeleton. */
+  get active(): boolean {
+    return this.current !== null;
+  }
+
+  /** Switch state; cross-fades from the previous clip. Returns false if no clip covers `s`. */
+  play(s: AnimState, fade = 0.25): boolean {
+    if (s === this.state) return this.current !== null;
+    this.state = s;
+    const next = this.action(s);
+    const prev = this.current;
+    if (!next) {
+      // no clip for this state: let the procedural animation take over
+      prev?.fadeOut(fade);
+      this.current = null;
+      return false;
+    }
+    if (next === prev) return true;
+    next.reset();
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    next.setEffectiveTimeScale(1);
+    next.play();
+    if (prev) prev.crossFadeTo(next, fade, false);
+    else next.fadeIn(fade);
+    this.current = next;
+    return true;
+  }
+
+  /** Speed up / slow down the current clip (e.g. walk cycle matched to movement speed). */
+  setSpeed(k: number): void {
+    this.current?.setEffectiveTimeScale(k);
+  }
+
+  update(dt: number): void {
+    this.mixer.update(dt);
+  }
+}
+
 export interface GlbInstance {
   root: THREE.Group;
   /** Plays clips embedded in the file (null when the file has none). */
-  mixer: THREE.AnimationMixer | null;
+  clips: ClipPlayer | null;
   box: THREE.Box3;
 }
 
@@ -263,16 +387,16 @@ export interface GlbInstance {
 export function instantiate(key: ModelKey): GlbInstance | null {
   const t = templates.get(key);
   if (!t) return null;
+  // SkeletonUtils.clone re-binds the skinned mesh to its own copy of the bones, and each clone
+  // gets its own ClipPlayer/AnimationMixer, so instances animate independently.
   const root = SkeletonUtils.clone(t.root) as THREE.Group;
-  let mixer: THREE.AnimationMixer | null = null;
+  let clips: ClipPlayer | null = null;
   if (t.clips.length > 0) {
-    mixer = new THREE.AnimationMixer(root);
-    // prefer an idle/walk loop if named, otherwise the first clip
-    const clip = t.clips.find((c) => /idle|walk|fly|crawl/i.test(c.name)) ?? t.clips[0];
-    mixer.clipAction(clip).play();
+    clips = new ClipPlayer(root, t.clips);
+    clips.play('idle', 0);
   }
   refresh(root);
-  return { root, mixer, box: t.box.clone() };
+  return { root, clips, box: t.box.clone() };
 }
 
 /** Give every mesh in `root` its own material copies (for per-instance flashing / tinting). */

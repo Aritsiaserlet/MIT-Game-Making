@@ -1,0 +1,1017 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 10: เชื่อม Animation ในไฟล์ .glb ทุกตัว + อัปเกรด Animation +               
+  ขอบจอแดง/จอสั่นตอนโดน Spotted + เปลี่ยนหุ่นไล่กา (scare.glb)                         
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  1. ตรวจสอบไฟล์ .glb ทุกตัวใน public/models/ แล้วดึง Animation                      
+  ที่ติดมากับโมเดลมาเล่นจริงในเกมให้ครบ                                                
+  2. ตัวไหนที่ไม่มี Animation ติดมาในไฟล์ .glb (หรือมีไม่ครบทุกท่า) ให้อัปเกรด Procedural     
+  Animation ใน Three.js ให้ขยับมีชีวิตชีวาทั้งหมด                                       
+  3. เพิ่มเอฟเฟกต์ ขอบจอสีแดง + จอสั่น ตอนโดนศัตรูเห็นตัว (SPOTTED!) และตอนโดนโจมตี        
+  4. แทนที่หุ่นไล่กาโค้ดตัวเก่าด้วยโมเดลใหม่ scare.glb                                    
+     (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                                      
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. เชื่อม Animation จากไฟล์ .glb ทุกตัวใน public/models/                           
+                                                                                
+  - ตรวจสอบไฟล์ .glb ทุกไฟล์ใน public/models/ (เช่น caterpillar.glb, butterfly.glb, 
+  chicken.glb, farmer.glb, โมเดลคน และอื่นๆ) ว่าไฟล์ไหนมี gltf.animations ติดมาบ้าง    
+  - สำหรับตัวที่มี Animation ใน .glb:                                                
+    - เชื่อม THREE.AnimationMixer และอัปเดตใน game loop ทุกเฟรม (สำหรับไก่ทั้ง 4 ตัว     
+  ต้องสร้าง AnimationMixer แยกกันแต่ละตัวหลังใช้ SkeletonUtils.clone                   
+  เพื่อไม่ให้ขยับซ้ำกันหรือค้าง)                                                         
+    - จับคู่คลิป Animation ให้ตรงกับสถานะจริงของตัวละคร (เช่น เดิน, วิ่ง, ยืน, โจมตี/พ่นยา)    
+  และใช้ crossFadeTo ตอนสลับท่าให้ลื่นไม่กระตุก                                         
+    - ให้แยก Wrapper Group (กรุ๊ปนอกใช้เคลื่อนที่/หมุน, กรุ๊ปในถือโมเดล) เพื่อไม่ให้ Animation  
+  ใน .glb ตีกับตำแหน่งหรือการหมุนของเกม                                              
+                                                                                
+  2. อัปเกรด Procedural Animation สำหรับตัวที่ไม่มี Animation ใน .glb (หรือท่าที่ยังขาด)    
+                                                                                
+  ให้ทุกตัวละครในเกมขยับมีชีวิตชีวาและอ่านอารมณ์ออกชัดๆ:                                   
+  - หนอน (Phase 1): ยืด-หดกระดึ๊บเป็นจังหวะตอนเดิน, เอียงตัวตอนเลี้ยว,                    
+  ก้มจ้วงเคี้ยวตอนกินกะหล่ำปลี, หมอบตัวแบนตอนซ่อนตัว (HIDDEN), ดิ้นสั่นแรงๆ ตอน QTE           
+  - ผีเสื้อ (Phase 2): บินลอยขึ้น-ลงเป็นคลื่นนุ่มๆ, เอียงตัวรับโค้งตอนเลี้ยว,                    
+  พุ่งหมุน/กระพือแรงตอนกด Spacebar โฉบหลบ, โฉบก้มกินผัก, เหวี่ยงตัวส่งแรงตอนฟาดไม้เบสบอล    
+  - ไก่ (Phase 1-2): เดินโยกตัวผงกหัว, ย่อตัวสั่นตอนง้างพุ่ง (Wind-up), โน้มตัวพุ่งไปข้างหน้า,   
+  ส่ายหัวตอนมึนหลังพุ่งวืด, หงายท้องตีขาตอนหลุด QTE, กระโดดดึ๋งๆ ดีใจตอนถูกปลดปล่อย            
+  - AI ชาวนา (Phase 1-3): เดินโยกตัว, เอนตัวโยกตอนพ่นสเปรย์, ง้างตัวทุบ/ต่อยหนักๆ ในเฟส   
+  3, สั่นหัวร้อนตอนเข้าโหมดบอส                                                       
+  - นักวิทยาศาสตร์ร่างคน (Phase 3): ยืนโยกตั้งการ์ด, วิ่งโยกตัว, บิดไหล่พุ่งหมัดตอนคลิกซ้ายต่อย,   
+  กระโดดดีใจตอนชนะ                                                               
+                                                                                
+  3. เอฟเฟกต์ตอนโดนศัตรูเห็นตัว (SPOTTED!) และตอนโดนตี                                
+                                                                                
+  - ตอนโดนศัตรูเห็นตัว (Spotted):                                                   
+    - ทันทีที่ไก่หรือชาวนามองเห็นผู้เล่น (ขึ้น ! และเริ่มไล่ล่า) ให้ขึ้น ขอบจอสีแดงกระพริบ (Red      
+  Spotted Vignette) + จอสั่นสั้นๆ (Alert Screen Shake) + แสดงข้อความสั้นๆ SPOTTED!     
+  แวบหนึ่ง + เสียงเตือนตกใจ เพื่อให้ผู้เล่นรู้ทันทีว่าโดนเจอตัวแล้ว                              
+    - ขอบจอสีแดงจะคงอยู่เบาๆ ระหว่างที่ยังโดนไล่ล่า และค่อยๆ                              
+  จางหายเมื่อหลบพ้นสายตาหรือซ่อนหลังวัตถุสำเร็จ (HIDDEN)                                 
+  - ตอนโดนตี / โดนไก่จับ / โดนสเปรย์:                                               
+    - เพิ่ม จอสั่นชัดเจน + จอกระพริบแดงแรงขึ้น (Damage Flash) ทุกครั้งที่โดนโจมตีหรือเสียเลือด   
+  เพื่อให้สัมผัสแรงกระแทกชัดๆ                                                         
+                                                                                
+  4. เปลี่ยนหุ่นไล่กาตัวเก่าเป็นโมเดล scare.glb                                         
+                                                                                
+  - ตรวจหาไฟล์ scare.glb ใน public/models/ หรือ public/model/ (ถ้าอยู่ใน             
+  public/model/ ให้ย้ายไปรวมใน public/models/ แล้วลบโฟลเดอร์ public/model/ ที่ซ้ำออก)  
+  - โหลด ./models/scare.glb ผ่าน GLTFLoader                                      
+  มาแทนที่หุ่นไล่กาโค้ดตัวเก่าในฉากฟาร์มให้เรียบร้อย                                        
+  - ปรับขนาดให้สมส่วนกับรั้วและชาวนา, วางฐานติดพื้น y = 0 พอดี, หันหน้าเข้าหาแปลงกะหล่ำปลี     
+  และเปิด castShadow / receiveShadow                                             
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามทำให้ระบบ 3 เฟส, ไก่ 4 ตัว, ระบบบังสายตาหลังวัตถุ, ผีเสื้อโฉบหลบ Spacebar,         
+  ระบบเสียง 14 รายการ, หรือ Restart พัง                                            
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error และตรวจว่า             
+  dist/models/scare.glb ติดไปด้วย                                                 
+  2. สรุปชัดเจนว่าไฟล์ .glb ตัวไหนบ้างที่มี Animation ติดมา (ชื่อคลิปอะไร), ตัวไหนอัปเกรดเป็น   
+  Procedural Animation และยืนยันการเปลี่ยนหุ่นไล่กา                                    
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1217-04.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Read 1 file, listed 1 directory, ran 2 shell commands (ctrl+o to expand)
+
+● The model factory is the core; let me read it fully.
+
+  Read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● Now the game loop's relevant parts: spotted handling, shake, damage, hidden.
+
+  Ran 7 shell commands (ctrl+o to expand)
+
+● None of the 8 .glb files has animation clips, so characters will rely on
+  procedural animation, and I'm adding a clip-aware mixer anyway. Next I'm
+  checking which way the Tripo models face so scare.glb looks at the cabbages. 
+  · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Tripo exports face +Z, so scare.glb can drop straight into the old scarecrow's
+  +Z-facing slot. Reading the remaining loop sections (grab/QTE, winning)
+  before editing.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now implementing. First the GLB layer: a per-instance clip controller
+  (crossfade, state→clip mapping) and the scarecrow spec.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      import re…)
+  ⎿  251:    // skinned bounds are computed from the rest pose; procedural
+     bone wiggles could pop them out
+     252:    if ((m as THREE.SkinnedMesh).isSkinnedMesh) m.frustumCulled =
+     false;
+  ⎿  Updated src\assets\glbModels.ts +138 -9
+      14   *   to MODEL_SPECS below (the keys `human` and `cabbage` are a
+          lready wired up in the factory).
+      15   */
+      16 
+      17 -export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' 
+         -| 'farmer' | 'human' | 'cabbage' | 'bat';                      
+      17 +export type ModelKey = 'caterpillar' | 'butterfly' | 'chicken' 
+         +| 'farmer' | 'human' | 'cabbage' | 'bat' | 'scarecrow';        
+      18 
+      19  export interface ModelSpec {
+      20    /** File name inside `public/models/` (loaded via the relativ
+          e URL `./models/<file>`). */
+     ...
+      70     *  spiked barrel at the top). Normalized to 1 unit tall here
+          ; the wrist pivot, tilt fix and real size
+      71     *  are set in `createBatWeapon()` (modelFactory.ts) + CONFIG
+          .butterfly.bat. */
+      72    bat: { file: 'butterfly bat.glb', fit: 'height', size: 1, fac
+          e: 'none' },
+      73 +  /** Farm scenery: the scarecrow left of the field (replaces t
+         +he old code-built one). Tripo exports face +Z,                 
+      74 +   *  so no extra yaw. 2.9 tall: a head taller than the 1.1 fen
+         +ce, about as tall as the 3.0 farmer. */                        
+      75 +  scarecrow: { file: 'scare.glb', fit: 'height', size: 2.9, fac
+         +e: 'none' },                                                   
+      76  };
+      77 
+      78  interface Template {
+     ...
+      120              (gltf) => {
+      121                try {
+      122                  templates.set(key, buildTemplate(gltf.scene, g
+           ltf.animations, spec));
+      123 +                const names = gltf.animations.map((c) => c.nam
+          +e);                                                           
+      124 +                console.info(`[models] ${spec.file}: ${names.l
+          +ength ? `clips ${names.join(', ')}` : 'no clips -> procedural 
+          +animation'}`);                                                
+      125                } catch (err) {
+      126                  console.warn(`[models] ${spec.file} could not 
+           be prepared, using procedural model`, err);
+      127                }
+     ...
+      255  }
+      256 
+      257  // -----------------------------------------------------------
+           ----------------
+      253 -// Instances                                                  
+      258 +// Instances + embedded animation clips                       
+      259  // -----------------------------------------------------------
+           ----------------
+      260 +/**                                                           
+      261 + * Gameplay animation states a character can be in. Entities r
+          +eport one per frame via `rig.setAnim()`;                      
+      262 + * if the GLB has a matching clip it is played (cross-faded), 
+          +otherwise the procedural bone animation runs.                 
+      263 + */                                                           
+      264 +export type AnimState =                                       
+      265 +  | 'idle'                                                    
+      266 +  | 'walk'                                                    
+      267 +  | 'run'                                                     
+      268 +  | 'attack'                                                  
+     … +146 lines (ctrl+o to expand)
+
+● Next I'm updating the model factory: rigs get setAnim(), the caterpillar gets
+  an inner pose group, and the scarecrow loads scare.glb. · summary
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/assets/modelFactory.ts'…)
+  ⎿  Updated src\assets\modelFactory.ts +98 -45
+      1  import * as THREE from 'three';
+      2 -import { BoneDriver, findNode, hangDownDriver, instantiate, ownM
+        -aterials, posIn, type GlbInstance } from './glbModels';         
+      2 +import { BoneDriver, findNode, hangDownDriver, instantiate, ownM
+        +aterials, posIn, type AnimState, type GlbInstance } from './glbM
+        +odels';                                                         
+      3 
+      4  /**
+      5   * Procedural low-poly model factory.
+     ...
+      15 
+      16  /** Per-frame hook for GLB models (bone driving / AnimationMixe
+          r). Procedural models have none. */
+      17  export interface ModelRig {
+      18 +  /** Report the gameplay state; plays (cross-fades to) a match
+         +ing embedded clip if the file has one. */                      
+      19 +  setAnim(state: AnimState, speed?: number): void;             
+      20    update(dt: number): void;
+      21  }
+      22 
+      23 +/**                                                            
+      24 + * Wraps a GLB's procedural bone driving with its embedded clip
+         +s: while the current state has a clip the                      
+      25 + * AnimationMixer drives the skeleton, otherwise `procedural()`
+         + does. `always()` runs every frame either way                  
+      26 + * (wrapper-group bob / squash that must not fight the clip, si
+         +nce clips only touch the inner model).                         
+      27 + */                                                            
+      28 +function makeRig(inst: GlbInstance, procedural: () => void, alw
+         +ays?: () => void): ModelRig {                                  
+      29 +  return {                                                     
+      30 +    setAnim(state, speed = 1) {                                
+      31 +      if (!inst.clips) return;                                 
+      32 +      inst.clips.play(state);                                  
+      33 +      inst.clips.setSpeed(speed);                              
+      34 +    },                                                         
+      35 +    update(dt) {                                               
+      36 +      always?.();                                              
+      37 +      if (inst.clips) {                                        
+      38 +        inst.clips.update(dt);                                 
+      39 +        if (inst.clips.active) return;                         
+      40 +      }                                                        
+      41 +      procedural();                                            
+      42 +    },                                                         
+      43 +  };                                                           
+      44 +}                                                              
+      45 +                                                               
+      46  // ------------------------------------------------------------
+          ---------------
+      47  // Shared caches (geometries/materials are reused across instan
+          ces and restarts)
+      48  // ------------------------------------------------------------
+          ---------------
+     … +187 lines (ctrl+o to expand)
+
+● Now the farm: place the new scarecrow (feet on y=0, facing the cabbages) with
+  a gentle wind sway.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/world/farm.ts'…)
+  ⎿    return h;
+     }
+     … +19 lines (ctrl+o to expand)
+  ⎿  Updated src\world\farm.ts +9 -4
+      214    const keepOut: { x: number; z: number; r: number }[] = [];
+      215 
+      216    // Scarecrow: left of the field, smiling in toward the cabba
+           ges
+      217 +  // (Session 10: the model is `public/models/scare.glb`, norm
+          +alized to 2.9 tall with its base on y = 0.)                   
+      218    const scarecrow = createScarecrow();
+      218 -  scarecrow.position.set(-18.9, 0, -3);                       
+      219 -  scarecrow.rotation.y = Math.PI / 2 - 0.35;                  
+      220 -  root.add(scarecrow);                                        
+      219 +  scarecrow.root.position.set(-18.9, 0, -3);                  
+      220 +  // faces +Z -> turn it to look across the fence at the cabba
+          +ge rows (field centre is at +X)                               
+      221 +  scarecrow.root.rotation.y = Math.PI / 2 - 0.35;             
+      222 +  root.add(scarecrow.root);                                   
+      223    keepOut.push({ x: -18.9, z: -3, r: 2.2 });
+      224 
+      225    // Cloth leaf banner arch: right of the field
+     ...
+      356      windmillBlades: windmill.blades,
+      357      clouds,
+      358      obstacles: [],
+      357 -    update(dt: number) {                                      
+      359 +    update(dt: number, time: number) {                        
+      360        windmill.blades.rotation.z += dt * 0.55;
+      361 +      // the scarecrow creaks gently in the breeze (pivots at 
+          +its base, so it stays planted on y = 0)                       
+      362 +      scarecrow.sway.rotation.z = Math.sin(time * 0.9) * 0.025
+          + + Math.sin(time * 2.3) * 0.008;                              
+      363 +      scarecrow.sway.rotation.x = Math.sin(time * 0.7 + 1.3) *
+          + 0.015;                                                       
+      364        for (const [i, c] of clouds.entries()) {
+      365          c.position.x += dt * (0.5 + (i % 3) * 0.2);
+      366          if (c.position.x > 95) c.position.x = -95;
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/world/farm.ts'…)
+  ⎿  Updated src\world\farm.ts +2 -2
+      217    // (Session 10: the model is `public/models/scare.glb`, norm
+           alized to 2.9 tall with its base on y = 0.)
+      218    const scarecrow = createScarecrow();
+      219    scarecrow.root.position.set(-18.9, 0, -3);
+      220 -  // faces +Z -> turn it to look across the fence at the cabba
+          -ge rows (field centre is at +X)                               
+      221 -  scarecrow.root.rotation.y = Math.PI / 2 - 0.35;             
+      220 +  // faces +Z -> yaw it to look straight at the middle of the 
+          +cabbage field (0, 0)                                          
+      221 +  scarecrow.root.rotation.y = Math.atan2(0 - -18.9, 0 - -3);  
+      222    root.add(scarecrow.root);
+      223    keepOut.push({ x: -18.9, z: -3, r: 2.2 });
+      224 
+
+● Bash(cd /c/Github/MIT-Game-Making; sed -i 's|Math.atan2(0 - -18.9, 0 -
+      -3);|Math.atan2(0 - scarecrow.root.position.x, 0 -
+      scarecrow.root.position.z);|' src/world/far…)
+  ⎿  221:  scarecrow.root.rotation.y = Math.atan2(0 - scarecrow.root.positi
+     on.x, 0 - scarecrow.root.position.z);
+     260:      f.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a));
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\world\farm.ts
+
+● Now the procedural animation upgrades. Caterpillar first: inchworm
+  stretch/contract, turn lean, chewing while eating, flat crouch when HIDDEN,
+  violent wriggle during the QTE.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/caterpillar.ts'…)
+  ⎿  Updated src\entities\caterpillar.ts +92 -14
+      21    private squash = 0;
+      22    /** When held by a chicken, the model is parented elsewhere v
+          isually. */
+      23    held = false;
+      24 +  /** Set by the Game: in the eating close-up (chewing idle bet
+         +ween bites). */                                                
+      25 +  eating = false;                                              
+      26 +  /** Set by the Game: tucked out of sight behind cover (HIDDEN
+         +) -> flatten down. */                                          
+      27 +  hidden = false;                                              
+      28 +  /** Set by the Game during the chicken QTE: 0..1 escape gauge
+         + (> 0 = struggling). */                                        
+      29 +  struggle = 0;                                                
+      30 +  /** Smoothed turn input (-1..1) for leaning into turns. */   
+      31 +  private turn = 0;                                            
+      32 +  /** Smoothed visual blends 0..1. */                          
+      33 +  private crouch = 0;                                          
+      34 +  private chew = 0;                                            
+      35 +  private wriggle = 0;                                         
+      36 +  private struggleT = 0;                                       
+      37 
+      38    constructor() {
+      39      this.model = createCaterpillar();
+     ...
+      54      this.chomp = 0;
+      55      this.squash = 0;
+      56      this.held = false;
+      57 +    this.eating = false;                                       
+      58 +    this.hidden = false;                                       
+      59 +    this.struggle = 0;                                         
+      60 +    this.turn = 0;                                             
+      61 +    this.crouch = 0;                                           
+      62 +    this.chew = 0;                                             
+      63 +    this.wriggle = 0;                                          
+      64      this.hiddenByScript = false;
+      65      const r = this.model.root;
+      66      r.visible = true;
+      67      r.scale.setScalar(1);
+      68      r.rotation.set(0, yaw, 0);
+      69      r.position.set(x, 0, z);
+      70 +    const pose = this.model.pose;                              
+      71 +    pose.position.set(0, 0, 0);                                
+      72 +    pose.rotation.set(0, 0, 0);                                
+      73 +    pose.scale.setScalar(1);                                   
+      74      this.setFlash(0);
+     … +120 lines (ctrl+o to expand)
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/caterpillar.ts'…)
+  ⎿  20:  /** Squash & stretch impulse (1 -> 0) from bites / struggling. */
+     29:  struggling = false;
+     30:  struggle = 0;
+     … +10 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\caterpillar.ts +6 -4
+      25    eating = false;
+      26    /** Set by the Game: tucked out of sight behind cover (HIDDEN
+          ) -> flatten down. */
+      27    hidden = false;
+      28 -  /** Set by the Game during the chicken QTE: 0..1 escape gauge
+         - (> 0 = struggling). */                                        
+      28 +  /** Set by the Game during the chicken QTE: wriggling in the 
+         +beak, with the 0..1 escape gauge. */                           
+      29 +  struggling = false;                                          
+      30    struggle = 0;
+      31    /** Smoothed turn input (-1..1) for leaning into turns. */
+      32    private turn = 0;
+     ...
+      57      this.held = false;
+      58      this.eating = false;
+      59      this.hidden = false;
+      60 +    this.struggling = false;                                   
+      61      this.struggle = 0;
+      62      this.turn = 0;
+      63      this.crouch = 0;
+     ...
+      143      const ease = (k: number) => 1 - Math.exp(-k * dt);
+      144      this.crouch += ((this.hidden && !this.held && !this.eating
+            ? 1 : 0) - this.crouch) * ease(7);
+      145      this.chew += ((this.eating ? 1 : 0) - this.chew) * ease(8)
+           ;
+      144 -    this.wriggle += ((this.held && this.struggle >= 0 ? 1 : 0)
+          - * (0.45 + Math.min(1, this.struggle) * 0.55) - this.wriggle) 
+          -* ease(10);                                                   
+      145 -    if (!this.held) this.wriggle *= Math.exp(-12 * dt);       
+      146 +    const wrGoal = this.struggling ? 0.45 + Math.min(1, this.s
+          +truggle) * 0.55 : 0;                                          
+      147 +    this.wriggle += (wrGoal - this.wriggle) * ease(this.strugg
+          +ling ? 10 : 12);                                              
+      148      this.struggleT += dt * (14 + this.wriggle * 16);
+      149 
+      150      const segs = this.model.segments;
+     ...
+      213      const rig = this.model.rig;
+      214      if (rig) {
+      215        rig.setAnim(
+      214 -        this.held ? 'struggle' : this.eating ? 'eat' : this.hi
+          -dden && moving < 0.2 ? 'hide' : moving > 0.05 ? 'walk' : 'idle
+          -',                                                            
+      216 +        this.struggling ? 'struggle' : this.eating ? 'eat' : t
+          +his.hidden && moving < 0.2 ? 'hide' : moving > 0.05 ? 'walk' :
+          + 'idle',                                                      
+      217          moving > 0.05 ? 0.5 + moving : 1,
+      218        );
+      219        rig.update(dt);
+
+● Chicken next: waddle-roll + nodding walk, startled hop on !, deeper trembling
+  wind-up crouch, forward-thrust lunge, wobbling daze, joyful flapping hops when
+  freed.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/chicken.ts'…)
+  ⎿  Updated src\entities\chicken.ts +93 -15
+      109    /** Happy hopping after being cured (seconds left). */
+      110    private joy = 0;
+      111    private hop = 0;
+      112 +  /** Startled jump when it spots you (1 -> 0). */            
+      113 +  private startle = 0;                                        
+      114    /** Purified by the butterfly's weapon: friendly forever, ne
+           ver attacks. */
+      115    cured = false;
+      116    /** Phase 2: weapon hits left before this chicken is freed. 
+           */
+     ...
+      189      this.flipSlide = { x: 0, z: 0 };
+      190      this.joy = 0;
+      191      this.hop = 0;
+      192 +    this.startle = 0;                                         
+      193      this.lungeLeft = 0;
+      194      this.lunger = false;
+      195      this.attackToken = true;
+     ...
+      198      this.model.root.rotation.set(0, 0, 0);
+      199      this.setMindControl(true);
+      200      this.model.head.rotation.set(0, 0, 0);
+      201 +    this.model.head.position.z = 0.4;                         
+      202      this.model.bodyPivot.rotation.set(0, 0, 0);
+      203 +    this.model.bodyPivot.position.set(0, 0, 0);               
+      204      this.sync();
+      205    }
+      206 
+     ...
+      286      this.auraT += dt;
+      287      if (this.joy > 0) this.joy = Math.max(0, this.joy - dt);
+      288      if (this.recoil > 0) this.recoil = Math.max(0, this.recoil
+            - dt * 3);
+      289 +    if (this.startle > 0) this.startle = Math.max(0, this.star
+          +tle - dt * 2.6);                                              
+      290      if (this.model.aura.visible) {
+      291        const k = 1 + Math.sin(this.auraT * 5) * 0.06;
+      292        this.model.aura.scale.set(k, k, k);
+     ...
+      473      const m = this.model;
+      474      // lean back, head pulled in, wings raised and trembling
+      475      const tremble = Math.sin(t * 60) * 0.05 * k;
+      476 +    // squat low and rock back, tail waggling side to side lik
+          +e a cat about to pounce                                       
+      477      m.bodyPivot.rotation.x = -0.4 * k + tremble;
+      471 -    m.bodyPivot.position.y = -0.06 * k;                       
+      478 +    m.bodyPivot.rotation.y = Math.sin(t * 18) * 0.12 * k;     
+      479 +    m.bodyPivot.rotation.z = Math.sin(t * 47) * 0.04 * k;     
+      480 +    m.bodyPivot.position.y = -0.12 * k;                       
+     … +154 lines (ctrl+o to expand)
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/chicken.ts'…)
+  ⎿  247:    this.joy = 1.8;
+  ⎿  Updated src\entities\chicken.ts +1 -1
+      787      const arc = f > 0 && f < 1 ? Math.sin(f * Math.PI) * 0.5 :
+            0;
+      788      const startleHop = this.state === 'alert' ? Math.sin(this.
+           startle * Math.PI) * 0.32 : 0;
+      789      // a happy twirl on the first hops after being freed
+      790 -    const twirl = this.cured && this.joy > 0.9 ? (1.8 - this.j
+          -oy) * Math.PI * 2.2 : 0;                                      
+      790 +    const twirl = this.cured && this.joy > 0.9 ? ((1.8 - this.
+          +joy) / 0.9) * Math.PI * 2 : 0;                                
+      791      this.model.root.position.set(this.pos.x, this.hop + startl
+           eHop + e * 1.3 + arc, this.pos.z);
+      792      this.model.root.rotation.set(0, this.yaw + twirl, e * Math
+           .PI);
+      793    }
+
+● Farmer: swaying walk with counter-twist, alert jolt, braced lean-back on
+  wind-up, rocking recoil while spraying.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/farmer.ts'…)
+  ⎿  Updated src\entities\farmer.ts +70 -12
+      30    private sightLost = 0;
+      31    private walkPhase = 0;
+      32    private moving = 0;
+      33 +  /** "Hey!" jolt when it spots you (1 -> 0). */               
+      34 +  private jolt = 0;                                            
+      35 +  private clock = 0;                                           
+      36    /**
+      37     * Phase 1: any cover on the sight line hides you, even from
+          the farmer's elevated view.
+      38     * Off (Phase 2) = only cover you're pressed up against (CONF
+          IG.farmer.tightCoverRange) counts.
+     ...
+      70      this.lookYaw = this.yaw;
+      71      this.sweepT = 0;
+      72      this.sightLost = 0;
+      73 +    this.jolt = 0;                                             
+      74      this.setState('patrol');
+      75      this.sync();
+      76    }
+     ...
+      171          break;
+      172      }
+      173 
+      174 +    if (event === 'alert') this.jolt = 1;                     
+      175      this.animate(dt);
+      176      this.sync();
+      177      this.model.rig?.update(dt);
+     ...
+      216      return false;
+      217    }
+      218 
+      219 +  /** Rolling farmer's walk, "Hey!" jolt, braced wind-up, rock
+          +ing spray recoil, slumped cooldown. */                        
+      220    private animate(dt: number): void {
+      221      const m = this.model;
+      222 +    this.clock += dt;                                         
+      223 +    this.jolt = Math.max(0, this.jolt - dt * 2.5);            
+      224 +    const st = this.state;                                    
+      225 +    let swing = 0;                                            
+      226 +    let bob = 0;                                              
+      227      if (this.moving > 0) {
+      228        this.walkPhase += dt * this.moving * 2.6;
+      218 -      const s = Math.sin(this.walkPhase);                     
+      219 -      m.legL.rotation.x = s * 0.5;                            
+      220 -      m.legR.rotation.x = -s * 0.5;                           
+      221 -      m.armL.rotation.x = -s * 0.4;                           
+     … +75 lines (ctrl+o to expand)
+● Boss (Phase 3 farmer): stomping walk, torso wind-back on the sweep,
+  hammer-down slam impact pose, hot-headed head-shaking when enraged and during
+  the intro.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/boss.ts'…)
+  ⎿  Updated src\entities\boss.ts +99 -31
+      275      this.cone.mesh.rotation.y = 0;
+      276    }
+      277 
+      278 +  /**                                                         
+      279 +   * Heavy stomping walk, hot-headed rage shakes (intro + enra
+          +ged), torso wound back then whipped across for                
+      280 +   * the sweep, arms raised overhead then hammered down for th
+          +e slam, slumped daze, flinch on every punch.                  
+      281 +   */                                                         
+      282    private animate(dt: number): void {
+      283      const m = this.model;
+      284 +    const B = CONFIG.boss;                                    
+      285 +    const t = this.timer;                                     
+      286 +    let swing = 0;                                            
+      287 +    let stomp = 0;                                            
+      288      if (this.moving > 0) {
+      281 -      this.walkPhase += dt * 6;                               
+      282 -      const s = Math.sin(this.walkPhase);                     
+      283 -      m.legL.rotation.x = s * 0.5;                            
+      284 -      m.legR.rotation.x = -s * 0.5;                           
+      285 -    } else {                                                  
+      286 -      m.legL.rotation.x *= 0.8;                               
+      287 -      m.legR.rotation.x *= 0.8;                               
+      289 +      this.walkPhase += dt * (this.enraged ? 7.5 : 6);        
+      290 +      swing = Math.sin(this.walkPhase);                       
+      291 +      stomp = Math.abs(Math.cos(this.walkPhase));             
+      292      }
+      293 +    const walkK = this.moving > 0 ? 1 : 0;                    
+      294 +    m.legL.rotation.x += (swing * 0.55 - m.legL.rotation.x) * 
+          +Math.min(1, dt * 16);                                         
+      295 +    m.legR.rotation.x += (-swing * 0.55 - m.legR.rotation.x) *
+          + Math.min(1, dt * 16);                                        
+      296      this.flinch = Math.max(0, this.flinch - dt * 6);
+      297      if (this.hitFlash > 0) {
+      298        this.hitFlash = Math.max(0, this.hitFlash - dt * 9);
+      299        this.applyFlash(this.hitFlash > 0.5 ? 1 : this.hitFlash
+           * 2);
+      300      }
+      294 -    let armL = 0;                                             
+      301 +    // hot-headed: when enraged the whole upper body trembles 
+          +and the head jerks about                                      
+      302 +    const rage = this.enraged && this.state !== 'defeated' && 
+          +this.state !== 'vulnerable' ? 1 : 0;                          
+      303 +    const now = performance.now() / 1000;                     
+      304 +    let armL = -swing * 0.45 * walkK;                         
+      305      let armR = -1.1;
+      296 -    let lean = -this.flinch * 0.25;                           
+     … +129 lines (ctrl+o to expand)
+
+● Scientist (Phase 3 player): bouncing guard stance, leaning run, shoulder-twist
+  punches with a step-in, jumping cheer.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/human.ts'…)
+  ⎿      m.root.rotation.set(0, this.yaw, 0);
+         if (this.invuln > 0) this.invuln -= dt;
+         m.root.visible = this.invuln <= 0 || Math.floor(this.invuln * 12)
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\human.ts +50 -16
+      25    private punchT = 0;
+      26    private punchArm = 0;
+      27    private downT = 0;
+      28 +  private guardT = 0;                                          
+      29 +  /** Flinch after taking a hit (1 -> 0). */                   
+      30 +  private hurtT = 0;                                           
+      31 
+      32    constructor() {
+      33      this.model = createHuman();
+     ...
+      51      this.down = false;
+      52      this.cheer = false;
+      53      this.downT = 0;
+      54 +    this.hurtT = 0;                                            
+      55      this.model.root.scale.setScalar(1);
+      56      this.model.root.rotation.set(0, yaw, 0);
+      57    }
+     ...
+      101    }
+      102 
+      103    hit(): void {
+      100 -    /* blink + HUD flash */                                   
+      104 +    this.hurtT = 1;                                           
+      105    }
+      106 
+      107    fallDown(): void {
+     ...
+      109      this.downT = 0;
+      110    }
+      111 
+      112 +  /**                                                         
+      113 +   * Boxer's guard bounce when standing, leaning arm-pumping r
+          +un, punches thrown from the hips (shoulder twist +            
+      114 +   * step-in + lean), a flinch when hit, and jumping cheers on
+          + victory.                                                     
+      115 +   */                                                         
+      116    animate(dt: number): void {
+      117      const m = this.model;
+      118 +    const t = performance.now() / 1000;                       
+      119      const speed = Math.hypot(this.vel.x, this.vel.z);
+      120 +    const run = Math.min(1, speed / 3);                       
+      121      this.walkPhase += dt * speed * 3.2;
+      112 -    const s = Math.sin(this.walkPhase) * Math.min(1, speed / 3
+          -);                                                            
+      113 -    m.legL.rotation.x = s * 0.7;                              
+      114 -    m.legR.rotation.x = -s * 0.7;                             
+     … +70 lines (ctrl+o to expand)
+
+● Butterfly: layered floaty bob, stronger banking, frantic wing burst + stretch
+  on the Spacebar dodge, whole-body wind-up/follow-through on the bat swing.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/entities/butterflyPlayer.ts'…)
+  ⎿  Updated src\entities\butterflyPlayer.ts +65 -14
+      58    private readonly feedAt: P2 = { x: 0, z: 0 };
+      59    /** Flutter Dodge: seconds left in the dash, its direction, a
+          nd the cooldown before the next one. */
+      60    private dodgeT = 0;
+      61 +  /** Wing-beat phase (integrated so the flap speed can change 
+         +without popping). */                                           
+      62 +  private flapPhase = 0;                                       
+      63    private readonly dodgeDir: P2 = { x: 0, z: 0 };
+      64    dodgeCd = 0;
+      65 
+     ...
+      313      const feedGoal = this.feedHold > 0 ? 1 : 0;
+      314      this.feed += (feedGoal - this.feed) * (1 - Math.exp(-(feed
+           Goal > this.feed ? 18 : 6) * dt));
+      315      const f = this.feed;
+      314 -    // wings: normal flap, or a frantic flutter + wide spread 
+          -while feeding                                                 
+      315 -    const freq = (this.speed > 1 ? 26 : 18) + f * 22;         
+      316 -    const flap = Math.sin(time * freq) * (0.9 - f * 0.25) + f 
+          -* 0.25;                                                       
+      317 -    b.wingL.rotation.z = flap;                                
+      318 -    b.wingR.rotation.z = -flap;                               
+      316 +    // wings: lazy flap while hovering, faster when flying, fr
+          +antic flutter while feeding, a blur while dodging             
+      317 +    const D = CONFIG.butterfly.dodge;                         
+      318 +    const dodgeK = this.dodgeT > 0 ? this.dodgeT / D.duration 
+          +: 0;                                                          
+      319 +    const sw = this.swingPose();                              
+      320 +    const freq = (this.speed > 1 ? 26 : 18) + f * 22 + dodgeK 
+          +* 30 + sw.power * 14;                                         
+      321 +    this.flapPhase += dt * freq;                              
+      322 +    // asymmetric stroke: snappy downstroke, softer upstroke (
+          +reads as real wing beats)                                     
+      323 +    const raw = Math.sin(this.flapPhase);                     
+      324 +    const stroke = raw > 0 ? raw : raw * 0.75;                
+      325 +    const flap = stroke * (0.9 - f * 0.25 + dodgeK * 0.25) + f
+          + * 0.25 - dodgeK * 0.2;                                       
+      326 +    // wings tilt with the bank so the outer wing lifts in a t
+          +urn                                                           
+      327 +    b.wingL.rotation.z = flap - this.turn * 0.15;             
+      328 +    b.wingR.rotation.z = -flap - this.turn * 0.15;            
+      329      // armed: soft pulsing gold glow (the bat itself stays hid
+           den until a strike)
+      330      this.auraLevel += ((charges > 0 ? 1 : 0) - this.auraLevel)
+            * (1 - Math.exp(-6 * dt));
+      331      this.aura.visible = this.auraLevel > 0.01;
+     ...
+      345      this.dive += (f - this.dive) * (1 - Math.exp(-14 * dt));
+      346      const wantYaw = f > 0.01 ? wrapAngle(yawTo(this.pos, this.
+           feedAt) - this.yaw) : 0;
+      347      this.feedYaw += (wantYaw * f - this.feedYaw) * (1 - Math.e
+           xp(-12 * dt));
+      338 -    const bob = Math.sin(time * 3) * 0.12 * (1 - f) + Math.abs
+          -(Math.sin(time * 16)) * 0.08 * f;                             
+      339 -    const y = CONFIG.butterfly.hoverHeight + bob - this.dive *
+          - 0.45 - peck * 0.25;                                          
+      340 -    b.root.position.set(this.pos.x + (dx / dl) * reach, y, thi
+          -s.pos.z + (dz / dl) * reach);                                 
+      348 +    // soft layered wave (two slow sines + a tiny lift on ever
+          +y wing beat), calmer while feeding                            
+      349 +    const calm = 1 - f;                                       
+     … +65 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Animations done. Now the screen effects: HUD gets a persistent red "spotted"
+  vignette, a one-shot alert flash + SPOTTED! pop text, and a stronger two-level
+  damage flash.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/ui/hud.ts'…)
+  ⎿  85:.cozy-stroke-lg {
+     99:.cozy-stroke-lg {
+     843:.hud.paused .banner,
+     … +7 lines (ctrl+o to expand)
+  ⎿  Updated src\ui\styles.css +101 -2
+      849  }
+      850 
+      851  /* ---------------- Screen effects ---------------- */
+      852 +/* Damage flash (Session 10: stronger — heavy red edge + red w
+          +ash, double pulse) */                                         
+      853  .damage-vignette {
+      854    position: absolute;
+      855    inset: 0;
+      855 -  box-shadow: inset 0 0 120px 30px rgba(255, 60, 40, 0.65);   
+      856 +  pointer-events: none;                                       
+      857 +  box-shadow: inset 0 0 160px 55px rgba(255, 30, 20, 0.85);   
+      858 +  background: radial-gradient(ellipse at center, rgba(255, 40,
+          + 30, 0.12) 35%, rgba(200, 0, 0, 0.5));                        
+      859    opacity: 0;
+      860  }
+      861  .damage-vignette.on {
+      859 -  animation: dmg 0.35s ease-out;                              
+      862 +  animation: dmg 0.6s ease-out;                               
+      863 +}                                                             
+      864 +.damage-vignette.on.light {                                   
+      865 +  animation: dmg-light 0.3s ease-out;                         
+      866  }
+      867  @keyframes dmg {
+      868    0% {
+      869      opacity: 1;
+      870    }
+      871 +  18% {                                                       
+      872 +    opacity: 0.45;                                            
+      873 +  }                                                           
+      874 +  32% {                                                       
+      875 +    opacity: 0.9;                                             
+      876 +  }                                                           
+      877 +  100% {                                                      
+      878 +    opacity: 0;                                               
+      879 +  }                                                           
+      880 +}                                                             
+      881 +@keyframes dmg-light {                                        
+      882 +  0% {                                                        
+      883 +    opacity: 0.45;                                            
+      884 +  }                                                           
+      885 +  100% {                                                      
+      886 +    opacity: 0;                                               
+     … +82 lines (ctrl+o to expand)
+  ⎿  … +1 file changed
+     src\ui\hud.ts
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/ui/styles.css'…)
+  ⎿  ok
+  ⎿  Updated src\ui\styles.css +3
+      1668    .bars {
+      1669      width: 160px;
+      1670    }
+      1671 +  .spotted-pop {                                             
+      1672 +    font-size: 36px;                                         
+      1673 +  }                                                          
+      1674    .goal,
+      1675    .hint {
+      1676      display: none;
+
+● Now wiring it into the game loop.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/game/loop.ts'…)
+  ⎿  Updated src\game\loop.ts +50 -3
+       94    private lastChompAt = -10;
+       95    private wasHidden = false;
+       96    private hiddenPopAt = -10;
+       97 +  /** Spotted-by-an-enemy screen FX: smoothed red-edge level, 
+          +last frame's state, last alert time. */                       
+       98 +  private spottedLevel = 0;                                   
+       99 +  private wasSpotted = false;                                 
+      100 +  private spottedFxAt = -10;                                  
+      101    private trailAcc = 0;
+      102    private winBoomDone = false;
+      103    private qte = { fill: 0, time: 0, chicken: null as Chicken |
+            null, peckT: 0 };
+     ...
+      242      this.lastChompAt = -10;
+      243      this.wasHidden = false;
+      244      this.hiddenPopAt = -10;
+      245 +    this.spottedLevel = 0;                                    
+      246 +    this.wasSpotted = false;                                  
+      247 +    this.spottedFxAt = -10;                                   
+      248      this.trailAcc = 0;
+      249      this.winBoomDone = false;
+      250      this.boss.object.rotation.set(0, 0, 0);
+     ...
+      451          break;
+      452      }
+      453 
+      454 +    this.updateSpottedFx(dt);                                 
+      455      const stage = this.run.stage;
+      456 +    // caterpillar body-language flags (chewing / flattened wh
+          +ile hidden / wriggling in the beak)                           
+      457 +    this.cat.eating = this.phase === 'eating';                
+      458 +    this.cat.struggling = this.phase === 'grabbed';           
+      459 +    this.cat.struggle = this.qte.fill;                        
+      460 +    if (this.phase !== 'playing') this.cat.hidden = false;    
+      461      if (stage === 1 && this.phase !== 'evolving' && this.phase
+            !== 'title') this.cat.animate(dt, this.time);
+      462      if (stage === 2 || (this.phase === 'evolving' && this.fly.
+           object.visible)) this.fly.animate(dt, this.time, this.run.weap
+           onCharges);
+      463      if (stage === 3 || (this.phase === 'evolving' && this.huma
+           n.object.visible)) this.human.animate(dt);
+     ...
+      700      this.targetCabbage = null;
+      701      sfx.grabbed();
+      702      sfx.peck();
+      703 +    // caught! hard jolt + red flash                          
+      704 +    this.hud.flashDamage('heavy');                            
+      705 +    this.addShake(0.22);                                      
+      706 +    this.hitStop(0.05);                                       
+      707      this.hud.setStealth(false, true);
+     … +74 lines (ctrl+o to expand)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Typecheck is clean. Building:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build passes and dist/models/scare.glb (17.4 MB) is in the output. Small
+  cleanup: dropping an unused helper I added.
+
+● Bash(cd /c/Github/MIT-Game-Making; python - <<'EOF'
+      p='src/assets/glbModels.ts'…)
+  ⎿  ✓ built in 562ms
+     dist/models/scare.glb
+      M src/assets/glbModels.ts
+     … +12 lines (ctrl+o to expand)
+  ⎿  Updated src\assets\glbModels.ts -5
+      383    box: THREE.Box3;
+      384  }
+      385 
+      386 -/** Names of the clips embedded in a loaded model (empty = pro
+          -cedural animation only). */                                   
+      387 -export function clipNames(key: ModelKey): string[] {          
+      388 -  return templates.get(key)?.clips.map((c) => c.name) ?? [];  
+      389 -}                                                             
+      390 -                                                              
+      386  /** Rig-safe clone of a loaded model, or null if it isn't load
+           ed (→ use procedural fallback). */
+      387  export function instantiate(key: ModelKey): GlbInstance | null
+            {
+      388    const t = templates.get(key);
+  ⎿  (timeout 5m)
+
+● เสร็จแล้วครับ npx tsc --noEmit ผ่าน 0 error, npm run build ผ่าน และ
+  dist/models/scare.glb (17.4 MB) ติดไปกับ build แล้ว แต่ผมยังไม่ได้เปิดเกมเล่นทดสอบจริง
+  (เครื่องนี้ไม่มีเครื่องมือทดสอบผ่านเบราว์เซอร์) แนะนำให้รัน npm run dev แล้วลองเล่นครบ 3
+  เฟสก่อน commit ครับ
+
+  1. Animation ในไฟล์ .glb
+
+  ผมเปิดดูไฟล์ทั้ง 8 ตัวใน public/models/ แล้ว ไม่มีไฟล์ไหนมี Animation ติดมาเลย
+  (gltf.animations ว่างทุกไฟล์):
+
+  ┌───────────────────────────────────┬───────────┬─────────────────────────┐
+  │                ไฟล์                │ Animation │         หมายเหตุ         │
+  ├───────────────────────────────────┼───────────┼─────────────────────────┤
+  │ caterpillar.glb, chicken.glb,     │           │ มีโครงกระดูก              │
+  │ farmer.glb, Player.glb            │ ไม่มี       │ จึงขยับกระดูกด้วย           │
+  │                                   │           │ Procedural              │
+  ├───────────────────────────────────┼───────────┼─────────────────────────┤
+  │ butterfly.glb, butterfly bat.glb, │ ไม่มี       │ โมเดลนิ่ง ไม่มีโครงกระดูก    │
+  │  bat.glb, scare.glb               │           │                         │
+  └───────────────────────────────────┴───────────┴─────────────────────────┘
+
+  เลยยังไม่มีคลิปให้ต่อเข้าเกม แต่ผมเตรียมระบบไว้แล้ว ถ้าวันหลังใส่ไฟล์ที่มีคลิปมาจะใช้ได้ทันที:
+  - ClipPlayer (ใน glbModels.ts): แต่ละโมเดลที่ clone ด้วย SkeletonUtils.clone จะมี
+    AnimationMixer ของตัวเอง ไก่ 4 ตัวจึงไม่ขยับซ้ำกันหรือค้าง เวลาสลับท่าจะใช้ crossFadeTo
+    และจับคู่ชื่อคลิปกับท่าในเกมตามตาราง CLIP_ALIASES (เช่น
+    walk/run/attack/windup/stunned/celebrate)
+  - ตัวละครทุกตัวจะบอกท่าปัจจุบันผ่าน rig.setAnim() ทุกเฟรม ถ้าไฟล์มีคลิปของท่านั้นก็เล่นคลิป
+    ถ้าไม่มีก็ใช้ Procedural
+  - กรุ๊ปนอกใช้เคลื่อนที่และหมุน ส่วนกรุ๊ปในถือโมเดล ส่วนหนอนเพิ่มกรุ๊ป pose ข้างในด้วย
+    การยืดหดจึงไม่ไปตีกับ scale ตอนฟักไข่
+  - ตอนโหลดเกม console จะบอกว่าแต่ละไฟล์มีคลิปอะไรบ้าง
+
+  2. อัปเกรด Procedural Animation (ทุกตัว)
+
+  - หนอน: ยืด-หดกระดึ๊บเป็นจังหวะ, เอียงตัวตอนเลี้ยว, ก้มเคี้ยวต่อเนื่องตอนกิน, หมอบแบนตอน
+    HIDDEN, ดิ้นสั่นเป็นคลื่นตอน QTE (ยิ่งกดเกจขึ้นยิ่งดิ้นแรง)
+  - ผีเสื้อ: ลอยขึ้นลงเป็นคลื่นนุ่มๆ และลอยวนเลขแปดเบาๆ, เอียงรับโค้ง,
+    ปีกกระพือหนักตอนลงแรงกว่าตอนยก; ตอน Spacebar ปีกกระพือรัว ตัวยืดยาวและเด้งขึ้น;
+    ตอนฟาดไม้จะง้างตัวไปข้างหลังแล้วเหวี่ยงตัวพุ่งลงไปพร้อมไม้
+  - ไก่: เดินโยกตัว ยื่นหัวผงกแบบไก่จริง (แบ่งการขยับไปทั้งคอและหัว), กระโดดตกใจตอนขึ้น !,
+    ย่อตัวต่ำสั่นและส่ายก้นตอนง้างพุ่ง, ยืดคอโน้มตัวตอนพุ่ง, ส่ายหัวโคลงเคลงตอนมึน, กระพือปีก กระโดด
+    และหมุนตัวดีใจตอนถูกปลดปล่อย
+  - ชาวนา: เดินโยกตัวและบิดลำตัว, สะดุ้งตอนเจอผู้เล่น, เอนตัวตั้งหลักตอนง้าง,
+    โยกตัวรับแรงตอนพ่นสเปรย์, หอบหลังพ่นเสร็จ
+  - บอส: เดินกระทืบ, หัวสั่นตัวสั่นตอนเข้าโหมดบอสและตอนเลือดต่ำ,
+    บิดตัวง้างก่อนสะบัดตอนกวาดสเปรย์, ยกแขนแล้วทุบลงตอน Slam
+  - นักวิทยาศาสตร์: ยืนเด้งตั้งการ์ด, วิ่งเอนตัวไปข้างหน้า, บิดไหล่ก้าวเข้าไปต่อย, สะดุ้งตอนโดนตี,
+    กระโดดดีใจจริงตอนชนะ
+
+  3. ขอบจอแดง / จอสั่น
+
+  - ตอนโดนเห็นตัว: ขอบจอแดงกระพริบ, จอสั่นสั้นๆ, ข้อความ SPOTTED! เด้งขึ้นกลางจอ
+    และเสียงเตือน (ใช้ sfx.alert() ที่มีอยู่แต่ไม่เคยถูกเรียก จึงไม่กระทบระบบเสียง 14 รายการ)
+    ระหว่างยังโดนไล่ ขอบจอจะแดงจางๆ ค้างไว้ และค่อยๆ หายเมื่อหลบพ้นสายตา ถ้าเป็น HIDDEN
+    จะหายเร็วกว่า เอฟเฟกต์นี้เล่นเฉพาะตอนเริ่มโดนเห็น และเว้นอย่างน้อย 1.2 วินาที
+    จะได้ไม่รบกวนในเฟส 2 ที่ไก่คอยวนอยู่รอบตัวตลอด
+  - ตอนโดนตี / โดนไก่จับ / โดนสเปรย์ / แพ้ QTE: จอสั่นแรง, กระพริบแดงสองจังหวะ
+    และหยุดภาพแวบหนึ่ง ระหว่าง QTE ทุกครั้งที่ไก่จิกจะสั่นเบาๆ และกระพริบแดงจางๆ
+
+  4. หุ่นไล่กา
+
+  scare.glb อยู่ใน public/models/ อยู่แล้ว และไม่มีโฟลเดอร์ public/model/ จึงไม่ต้องย้ายอะไร
+  ตอนนี้โหลดผ่าน GLTFLoader มาแทนหุ่นตัวเก่าแล้ว:
+  - ปรับความสูงเป็น 2.9 (รั้วสูง 1.1, ชาวนาสูง 3.0) และฐานติดพื้น y = 0
+  - หันหน้าเข้ากลางแปลงกะหล่ำปลี: ผมเช็กโมเดล Tripo ตัวอื่นแล้วว่าหันไปทาง +Z ทั้งหมด จึงถือว่า
+    scare.glb หันทางเดียวกัน ถ้าในเกมเห็นหันผิดทาง แก้ได้ที่ yaw ใน MODEL_SPECS.scarecrow
+  - เปิด castShadow / receiveShadow และเพิ่มการโยกเบาๆ ตามลม
+  - ถ้าโหลดไฟล์ไม่ได้ จะกลับไปใช้หุ่นแบบโค้ดตัวเก่า
+
+  base: './' ใน vite.config.ts ยังเหมือนเดิม และผมไม่ได้แก้ logic ของระบบ 3 เฟส,
+  การบังสายตา, การโฉบหลบ หรือ Restart แต่ส่วนนี้ยังต้องรอยืนยันจากการเล่นจริงด้วย
+
+  ---
+
+  ⚠️ ก่อนสั่ง commit และ push ให้รัน /export ai-logs/claude-kit-1217-04.txt ก่อนนะครับ
+
+  Commit message ที่เตรียมไว้ (ตอน commit ต้อง git add public/models/scare.glb ด้วย):
+
+  Session 10: GLB animation pipeline, lively procedural animation, 
+  SPOTTED!/damage screen FX, scare.glb scarecrow
+
+  - Audit public/models/*.glb: no file ships animation clips (all 
+  gltf.animations empty)
+  - Add ClipPlayer: one AnimationMixer per SkeletonUtils clone, state->clip name
+  matching, crossFadeTo blending
+  - ModelRig.setAnim(): plays an embedded clip when the GLB has one, otherwise 
+  falls back to procedural bones
+  - Keep outer/inner wrapper groups; add caterpillar `pose` group so 
+  squash/stretch never fights hatch scaling
+  - Caterpillar: inchworm stretch/scrunch crawl, turn lean, chewing in eating 
+  mode, flat crouch when HIDDEN, QTE thrash
+  - Butterfly: layered soft hover wave + drift, stronger banking, asymmetric 
+  wing beats, dodge burst/stretch, bat swing body follow-through
+  - Chicken: waddle + head-thrust nod, startled "!" hop, deep trembling wind-up,
+  spear-like lunge, woozy daze, joyful flap/hop/twirl when freed
+  - Farmer: rolling gait with counter-twist, "Hey!" jolt, braced wind-up, 
+  rocking spray recoil, panting cooldown
+  - Boss: stomping walk, hot-headed rage tremble, torso wind-back + sweep whip, 
+  hammer-down slam impact
+  - Scientist: boxer guard bounce, leaning run, hip-driven punches with step-in,
+  hit flinch, jumping victory cheer
+  - SPOTTED! FX: red edge flash + alert shake + "SPOTTED!" pop + alarm sting; 
+  soft red edge lingers while hunted, fades when lost/HIDDEN
+  - Damage FX: heavier double-pulse red flash + strong shake + hit-stop on heart
+  loss, chicken grab, spray, QTE fail; light flash on QTE pecks
+  - Replace code-built scarecrow with public/models/scare.glb (2.9 tall, base on
+  y=0, faces cabbage field, shadows on, gentle wind sway, procedural fallback)
+  - tsc --noEmit and npm run build pass; dist/models/scare.glb included
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+✻ Churned for 10m 20s · done 9:47 AM

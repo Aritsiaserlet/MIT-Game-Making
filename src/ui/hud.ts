@@ -33,6 +33,10 @@ export class Hud {
   private readonly pauseBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
   private readonly damage: HTMLElement;
+  private readonly spottedVig: HTMLElement;
+  private readonly spottedFlash: HTMLElement;
+  private readonly spottedPop: HTMLElement;
+  private spottedPhase = 0;
   private readonly danger: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly toast: HTMLElement;
@@ -63,7 +67,10 @@ export class Hud {
     this.root.className = 'hud hidden';
     this.root.innerHTML = `
       <div class="danger-vignette"></div>
+      <div class="spotted-vignette"></div>
+      <div class="spotted-flash"></div>
       <div class="damage-vignette"></div>
+      <div class="spotted-pop cozy-stroke-lg">SPOTTED!</div>
       <div class="flash-overlay"></div>
       <div class="hud-tl score-pill">
         <span class="icon">${ICONS.leaf}</span><span class="score">0</span>
@@ -147,6 +154,9 @@ export class Hud {
     this.pauseBtn = $(this.root, '.pause');
     this.muteBtn = $(this.root, '.mute');
     this.damage = $(this.root, '.damage-vignette');
+    this.spottedVig = $(this.root, '.spotted-vignette');
+    this.spottedFlash = $(this.root, '.spotted-flash');
+    this.spottedPop = $(this.root, '.spotted-pop');
     this.danger = $(this.root, '.danger-vignette');
     this.flash = $(this.root, '.flash-overlay');
     this.toast = $(this.root, '.toast');
@@ -347,10 +357,32 @@ export class Hud {
     this.muteBtn.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
   }
 
-  flashDamage(): void {
-    this.damage.classList.remove('on');
+  /** Red damage flash: 'heavy' = lost a heart / grabbed, 'light' = a peck while held. */
+  flashDamage(strength: 'heavy' | 'light' = 'heavy'): void {
+    this.damage.classList.remove('on', 'light');
     void this.damage.offsetWidth;
     this.damage.classList.add('on');
+    if (strength === 'light') this.damage.classList.add('light');
+  }
+
+  /** Enemy just noticed you: red edge flash + a quick "SPOTTED!" pop in the upper middle. */
+  spottedAlert(): void {
+    for (const el of [this.spottedFlash, this.spottedPop]) {
+      el.classList.remove('on');
+      void el.offsetWidth;
+      el.classList.add('on');
+    }
+  }
+
+  /** Soft red edge that lingers while you're being hunted (0..1, slow pulse) and fades as you slip away. */
+  setSpottedLevel(level: number, dt: number): void {
+    if (level <= 0.002) {
+      this.spottedVig.style.opacity = '0';
+      return;
+    }
+    this.spottedPhase += dt * 4.2;
+    const pulse = 0.75 + 0.25 * Math.sin(this.spottedPhase);
+    this.spottedVig.style.opacity = (Math.min(1, level) * pulse).toFixed(3);
   }
 
   /** Full-screen colour flash (transformations). */
@@ -423,7 +455,10 @@ export class Hud {
     for (const el of [this.toast, this.banner, this.gacha]) el.classList.remove('show');
     this.root.classList.remove('banner-on', 'paused');
     this.toastTimer = this.bannerTimer = this.gachaTimer = 0;
-    this.damage.classList.remove('on');
+    this.damage.classList.remove('on', 'light');
     this.flash.classList.remove('on');
+    this.spottedVig.style.opacity = '0';
+    this.spottedFlash.classList.remove('on');
+    this.spottedPop.classList.remove('on');
   }
 }

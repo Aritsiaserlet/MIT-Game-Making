@@ -275,70 +275,138 @@ export class Boss {
     this.cone.mesh.rotation.y = 0;
   }
 
+  /**
+   * Heavy stomping walk, hot-headed rage shakes (intro + enraged), torso wound back then whipped across for
+   * the sweep, arms raised overhead then hammered down for the slam, slumped daze, flinch on every punch.
+   */
   private animate(dt: number): void {
     const m = this.model;
+    const B = CONFIG.boss;
+    const t = this.timer;
+    let swing = 0;
+    let stomp = 0;
     if (this.moving > 0) {
-      this.walkPhase += dt * 6;
-      const s = Math.sin(this.walkPhase);
-      m.legL.rotation.x = s * 0.5;
-      m.legR.rotation.x = -s * 0.5;
-    } else {
-      m.legL.rotation.x *= 0.8;
-      m.legR.rotation.x *= 0.8;
+      this.walkPhase += dt * (this.enraged ? 7.5 : 6);
+      swing = Math.sin(this.walkPhase);
+      stomp = Math.abs(Math.cos(this.walkPhase));
     }
+    const walkK = this.moving > 0 ? 1 : 0;
+    m.legL.rotation.x += (swing * 0.55 - m.legL.rotation.x) * Math.min(1, dt * 16);
+    m.legR.rotation.x += (-swing * 0.55 - m.legR.rotation.x) * Math.min(1, dt * 16);
     this.flinch = Math.max(0, this.flinch - dt * 6);
     if (this.hitFlash > 0) {
       this.hitFlash = Math.max(0, this.hitFlash - dt * 9);
       this.applyFlash(this.hitFlash > 0.5 ? 1 : this.hitFlash * 2);
     }
-    let armL = 0;
+    // hot-headed: when enraged the whole upper body trembles and the head jerks about
+    const rage = this.enraged && this.state !== 'defeated' && this.state !== 'vulnerable' ? 1 : 0;
+    const now = performance.now() / 1000;
+    let armL = -swing * 0.45 * walkK;
     let armR = -1.1;
-    let lean = -this.flinch * 0.25;
-    let y = 1.25;
+    let lean = -this.flinch * 0.35 + walkK * 0.08;
+    let twist = -swing * 0.14 * walkK;
+    let roll = swing * 0.06 * walkK;
+    let y = 1.25 + stomp * 0.1 * walkK;
+    let headX = this.flinch * -0.4 + Math.sin(this.walkPhase * 2) * 0.05 * walkK;
+    let headY = rage ? Math.sin(now * 23) * 0.18 + Math.sin(now * 37) * 0.08 : 0;
+    let headZ = rage ? Math.sin(now * 29) * 0.1 : 0;
     switch (this.state) {
       case 'intro':
-        armL = -2.6 + Math.sin(this.timer * 20) * 0.1;
-        armR = -2.6 - Math.sin(this.timer * 20) * 0.1;
+        // powering up: fists to the sky, shaking with fury
+        armL = -2.6 + Math.sin(t * 20) * 0.1;
+        armR = -2.6 - Math.sin(t * 20) * 0.1;
+        lean = -0.15 + Math.sin(t * 31) * 0.03;
+        headY = Math.sin(t * 24) * 0.22;
+        headZ = Math.sin(t * 17) * 0.12;
+        headX = -0.25;
         break;
-      case 'sweepWindup':
-        armR = -1.1 - (this.timer / CONFIG.boss.sweepWindup) * 0.5;
-        lean -= 0.1;
+      case 'sweepWindup': {
+        // wind the torso back to the right, sprayer cocked
+        const k = Math.min(1, t / B.sweepWindup);
+        armR = -1.1 - k * 0.5;
+        armL = -0.4 * k;
+        lean = -0.12 * k;
+        twist = 0.55 * k + Math.sin(t * 40) * 0.02 * k;
+        y = 1.25 - 0.08 * k;
         break;
-      case 'sweep':
-        armR = -1.5 + Math.sin(this.timer * 50) * 0.05;
+      }
+      case 'sweep': {
+        // whip across the cone
+        const k = Math.min(1, t / B.sweepTime);
+        armR = -1.5 + Math.sin(t * 50) * 0.05;
+        armL = -0.5;
+        twist = 0.55 - k * 1.1;
+        lean = 0.05;
+        y = 1.2;
+        break;
+      }
+      case 'sweepRecover':
+        twist = -0.55 * (1 - Math.min(1, t / B.sweepRecover));
+        armL = -0.3;
         break;
       case 'slamWindup': {
-        const k = Math.min(1, this.timer / CONFIG.boss.slamWindup);
+        const k = Math.min(1, t / B.slamWindup);
         armL = armR = -2.9 * k;
-        lean = -0.25 * k;
-        y = 1.25 + k * 0.15;
+        lean = -0.3 * k + Math.sin(t * 45) * 0.03 * k;
+        y = 1.25 + k * 0.18;
+        headX = -0.3 * k;
         break;
       }
       case 'vulnerable': {
-        // slumped over, dazed
-        armL = armR = -0.6;
-        lean = 0.55 + Math.sin(this.timer * 6) * 0.05;
-        y = 1.1;
-        m.head.rotation.z = Math.sin(this.timer * 7) * 0.3;
+        if (t < 0.18) {
+          // the hammer-fist slam lands: body folds forward, arms smash down
+          const k = t / 0.18;
+          armL = armR = -2.9 + k * 2.7;
+          lean = 0.85 * k;
+          y = 1.25 - 0.3 * k;
+        } else {
+          // slumped over, dazed
+          armL = armR = -0.6 + Math.sin(t * 3) * 0.05;
+          lean = 0.55 + Math.sin(t * 6) * 0.05;
+          y = 1.1;
+          headZ = Math.sin(t * 7) * 0.3;
+          headY = Math.sin(t * 3.5) * 0.2;
+        }
+        twist = 0;
+        roll = Math.sin(t * 3.5) * 0.06;
         break;
       }
       case 'defeated':
         armL = armR = -0.3;
         lean = 0.9;
         y = 0.9;
+        twist = roll = headY = headZ = 0;
         break;
     }
-    if (this.state !== 'vulnerable') m.head.rotation.z = 0;
+    if (rage && this.state !== 'intro') {
+      lean += Math.sin(now * 41) * 0.02;
+      roll += Math.sin(now * 33) * 0.025;
+    }
     const r = Math.min(1, dt * 14);
-    m.armL.rotation.x += (armL - m.armL.rotation.x) * r;
-    m.armR.rotation.x += (armR - m.armR.rotation.x) * r;
-    m.torso.rotation.x += (lean - m.torso.rotation.x) * r;
-    m.torso.position.y += (y - m.torso.position.y) * r;
-    const vis = this.state === 'vulnerable' ? 0.6 + Math.sin(this.timer * 12) * 0.6 : 2.2 + Math.sin(this.timer * 8) * 0.6;
+    const fast = this.state === 'vulnerable' && t < 0.18 ? 1 : r;
+    m.armL.rotation.x += (armL - m.armL.rotation.x) * fast;
+    m.armR.rotation.x += (armR - m.armR.rotation.x) * fast;
+    m.torso.rotation.x += (lean - m.torso.rotation.x) * fast;
+    m.torso.rotation.y += (twist - m.torso.rotation.y) * r;
+    m.torso.rotation.z += (roll - m.torso.rotation.z) * r;
+    m.torso.position.y += (y - m.torso.position.y) * fast;
+    m.head.rotation.x += (headX - m.head.rotation.x) * r;
+    m.head.rotation.y = headY;
+    m.head.rotation.z = headZ;
+    const vis = this.state === 'vulnerable' ? 0.6 + Math.sin(t * 12) * 0.6 : 2.2 + Math.sin(t * 8) * 0.6 + (rage ? Math.abs(Math.sin(now * 19)) * 1.4 : 0);
     (m.visor.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.max(0.1, vis);
     // cone is authored in local space; sweep direction is locked in world space
     this.cone.mesh.rotation.y = this.sweepYaw - this.yaw;
     this.coneFill.mesh.rotation.y = this.cone.mesh.rotation.y;
+    m.rig?.setAnim(
+      this.state === 'defeated' ? 'fall'
+      : this.state === 'vulnerable' ? 'stunned'
+      : this.state === 'sweep' ? 'attack'
+      : this.state === 'sweepWindup' || this.state === 'slamWindup' ? 'windup'
+      : this.state === 'intro' ? 'celebrate'
+      : this.moving > 0 ? (this.enraged ? 'run' : 'walk')
+      : 'idle',
+    );
   }
 
   /** World-space point on the boss's chest (for hit sparks). */

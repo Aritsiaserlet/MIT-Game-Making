@@ -58,6 +58,8 @@ export class ButterflyPlayer {
   private readonly feedAt: P2 = { x: 0, z: 0 };
   /** Flutter Dodge: seconds left in the dash, its direction, and the cooldown before the next one. */
   private dodgeT = 0;
+  /** Wing-beat phase (integrated so the flap speed can change without popping). */
+  private flapPhase = 0;
   private readonly dodgeDir: P2 = { x: 0, z: 0 };
   dodgeCd = 0;
 
@@ -311,11 +313,19 @@ export class ButterflyPlayer {
     const feedGoal = this.feedHold > 0 ? 1 : 0;
     this.feed += (feedGoal - this.feed) * (1 - Math.exp(-(feedGoal > this.feed ? 18 : 6) * dt));
     const f = this.feed;
-    // wings: normal flap, or a frantic flutter + wide spread while feeding
-    const freq = (this.speed > 1 ? 26 : 18) + f * 22;
-    const flap = Math.sin(time * freq) * (0.9 - f * 0.25) + f * 0.25;
-    b.wingL.rotation.z = flap;
-    b.wingR.rotation.z = -flap;
+    // wings: lazy flap while hovering, faster when flying, frantic flutter while feeding, a blur while dodging
+    const D = CONFIG.butterfly.dodge;
+    const dodgeK = this.dodgeT > 0 ? this.dodgeT / D.duration : 0;
+    const sw = this.swingPose();
+    const freq = (this.speed > 1 ? 26 : 18) + f * 22 + dodgeK * 30 + sw.power * 14;
+    this.flapPhase += dt * freq;
+    // asymmetric stroke: snappy downstroke, softer upstroke (reads as real wing beats)
+    const raw = Math.sin(this.flapPhase);
+    const stroke = raw > 0 ? raw : raw * 0.75;
+    const flap = stroke * (0.9 - f * 0.25 + dodgeK * 0.25) + f * 0.25 - dodgeK * 0.2;
+    // wings tilt with the bank so the outer wing lifts in a turn
+    b.wingL.rotation.z = flap - this.turn * 0.15;
+    b.wingR.rotation.z = -flap - this.turn * 0.15;
     // armed: soft pulsing gold glow (the bat itself stays hidden until a strike)
     this.auraLevel += ((charges > 0 ? 1 : 0) - this.auraLevel) * (1 - Math.exp(-6 * dt));
     this.aura.visible = this.auraLevel > 0.01;
@@ -335,21 +345,62 @@ export class ButterflyPlayer {
     this.dive += (f - this.dive) * (1 - Math.exp(-14 * dt));
     const wantYaw = f > 0.01 ? wrapAngle(yawTo(this.pos, this.feedAt) - this.yaw) : 0;
     this.feedYaw += (wantYaw * f - this.feedYaw) * (1 - Math.exp(-12 * dt));
-    const bob = Math.sin(time * 3) * 0.12 * (1 - f) + Math.abs(Math.sin(time * 16)) * 0.08 * f;
-    const y = CONFIG.butterfly.hoverHeight + bob - this.dive * 0.45 - peck * 0.25;
-    b.root.position.set(this.pos.x + (dx / dl) * reach, y, this.pos.z + (dz / dl) * reach);
+    // soft layered wave (two slow sines + a tiny lift on every wing beat), calmer while feeding
+    const calm = 1 - f;
+    const bob =
+      (Math.sin(time * 2.2) * 0.1 + Math.sin(time * 3.7 + 1.1) * 0.045 + Math.max(0, Math.sin(this.flapPhase)) * 0.025) * calm +
+      Math.abs(Math.sin(time * 16)) * 0.08 * f;
+    // dodge: a quick hop up mid-dash; bat smash: drop down into the blow
+    const dodgeHop = Math.sin(dodgeK * Math.PI) * 0.25;
+    const y = CONFIG.butterfly.hoverHeight + bob - this.dive * 0.45 - peck * 0.25 + dodgeHop + sw.rise;
+    // gentle figure-8 drift so it never hangs perfectly still
+    const driftX = Math.sin(time * 1.3) * 0.05 * calm;
+    const driftZ = Math.sin(time * 2.6) * 0.03 * calm;
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    b.root.position.set(
+      this.pos.x + (dx / dl) * reach + driftX * fz + fx * sw.lunge,
+      y,
+      this.pos.z + (dz / dl) * reach - driftX * fx + driftZ + fz * sw.lunge,
+    );
     // nose dips down into the leaves (+X pitch = head down), rapid side-to-side rocking while sucking
-    const pitch = -0.15 + this.speed * 0.02 + this.dive * 0.55 + peck * 0.45;
+    const pitch = -0.15 + this.speed * 0.025 + this.dive * 0.55 + peck * 0.45 + sw.pitch + dodgeK * 0.25 + Math.sin(time * 2.2 + 0.8) * 0.04 * calm;
     const rock = Math.sin(time * 34) * 0.22 * f;
-    const D = CONFIG.butterfly.dodge;
-    const roll = this.dodgeT > 0 ? (1 - this.dodgeT / D.duration) * Math.PI * 2 * (this.rollSign()) : 0;
-    b.root.rotation.set(pitch, this.yaw + this.feedYaw, -this.turn * 0.35 + rock + roll);
-    // tiny squash on each jab
+    const roll = this.dodgeT > 0 ? (1 - dodgeK) * Math.PI * 2 * this.rollSign() : 0;
+    // bank into turns (and a touch more at speed)
+    const bank = -this.turn * (0.4 + Math.min(1, Math.abs(this.speed) / CONFIG.butterfly.speed) * 0.2);
+    b.root.rotation.set(pitch, this.yaw + this.feedYaw + sw.twist, bank + rock + roll + sw.roll);
+    // tiny squash on each jab; stretched long and thin while dashing
     const sc = CONFIG.butterfly.scale;
-    b.root.scale.set(sc * (1 + peck * 0.08), sc * (1 - peck * 0.1), sc * (1 + peck * 0.08));
+    const st = Math.sin(dodgeK * Math.PI) * 0.18;
+    b.root.scale.set(sc * (1 + peck * 0.08 - st * 0.5), sc * (1 - peck * 0.1 - st * 0.3), sc * (1 + peck * 0.08 + st));
     if (this.invuln > 0) this.invuln -= dt;
     // dodge i-frames don't blink (the barrel roll is the feedback); hit invulnerability does
     b.root.visible = this.invuln <= 0 || this.dodgeCd > D.cooldown - D.iframes || Math.floor(this.invuln * 12) % 2 === 0;
+  }
+
+  /**
+   * Whole-body follow-through for the bat swing (the hand + bat pop out of the butterfly): rear back and twist
+   * while the bat cocks, then throw the body forward / down into the smash and settle.
+   */
+  private swingPose(): { pitch: number; twist: number; roll: number; lunge: number; rise: number; power: number } {
+    const T = CONFIG.butterfly.bat;
+    const t = this.swingT;
+    if (t < 0) return { pitch: 0, twist: 0, roll: 0, lunge: 0, rise: 0, power: 0 };
+    const tImpact = T.popTime + T.smashTime;
+    const tEnd = tImpact + T.holdTime + T.shrinkTime;
+    if (t < T.popTime) {
+      const k = easeOut(t / T.popTime);
+      return { pitch: -0.4 * k, twist: 0.35 * k, roll: 0.2 * k, lunge: -0.12 * k, rise: 0.12 * k, power: 0.5 * k };
+    }
+    if (t < tImpact) {
+      const k = (t - T.popTime) / T.smashTime;
+      const e = k * k;
+      return { pitch: lerp(-0.4, 0.55, e), twist: lerp(0.35, -0.3, e), roll: lerp(0.2, -0.25, e), lunge: lerp(-0.12, 0.3, e), rise: lerp(0.12, -0.18, e), power: 1 };
+    }
+    const k = Math.min(1, (t - tImpact) / Math.max(0.01, tEnd - tImpact));
+    const e = 1 - easeOut(k);
+    return { pitch: 0.55 * e, twist: -0.3 * e, roll: -0.25 * e, lunge: 0.3 * e, rise: -0.18 * e, power: e };
   }
 
   /** Roll toward the dodge side (left dodge rolls left). */

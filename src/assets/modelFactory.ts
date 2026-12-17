@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BoneDriver, findNode, hangDownDriver, instantiate, ownMaterials, posIn, type GlbInstance } from './glbModels';
+import { BoneDriver, findNode, hangDownDriver, instantiate, ownMaterials, posIn, type AnimState, type GlbInstance } from './glbModels';
 
 /**
  * Procedural low-poly model factory.
@@ -15,7 +15,32 @@ import { BoneDriver, findNode, hangDownDriver, instantiate, ownMaterials, posIn,
 
 /** Per-frame hook for GLB models (bone driving / AnimationMixer). Procedural models have none. */
 export interface ModelRig {
+  /** Report the gameplay state; plays (cross-fades to) a matching embedded clip if the file has one. */
+  setAnim(state: AnimState, speed?: number): void;
   update(dt: number): void;
+}
+
+/**
+ * Wraps a GLB's procedural bone driving with its embedded clips: while the current state has a clip the
+ * AnimationMixer drives the skeleton, otherwise `procedural()` does. `always()` runs every frame either way
+ * (wrapper-group bob / squash that must not fight the clip, since clips only touch the inner model).
+ */
+function makeRig(inst: GlbInstance, procedural: () => void, always?: () => void): ModelRig {
+  return {
+    setAnim(state, speed = 1) {
+      if (!inst.clips) return;
+      inst.clips.play(state);
+      inst.clips.setSpeed(speed);
+    },
+    update(dt) {
+      always?.();
+      if (inst.clips) {
+        inst.clips.update(dt);
+        if (inst.clips.active) return;
+      }
+      procedural();
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -107,6 +132,8 @@ export const PALETTE = {
 // ---------------------------------------------------------------------------
 export interface CaterpillarModel {
   root: THREE.Group;
+  /** Inner wrapper for squash / stretch / lean / crouch (root stays free for position, yaw and scripted scale). */
+  pose: THREE.Group;
   /** Present for GLB models: call once per frame after setting the handles. */
   rig?: ModelRig;
   /** Index 0 is the head; following entries are body segments going backwards. */
@@ -122,6 +149,8 @@ export function createCaterpillar(): CaterpillarModel {
 
 function proceduralCaterpillar(): CaterpillarModel {
   const root = new THREE.Group();
+  const pose = new THREE.Group();
+  root.add(pose);
   const bodyA = ownMat(PALETTE.catGreen);
   const bodyB = ownMat(PALETTE.catLight);
   const headMat = ownMat(0x8fe05a);
@@ -151,7 +180,7 @@ function proceduralCaterpillar(): CaterpillarModel {
     antennae.push(a);
   }
   head.position.set(0, 0.24, 0);
-  root.add(head);
+  pose.add(head);
   segments.push(head);
 
   const count = 6;
@@ -164,11 +193,11 @@ function proceduralCaterpillar(): CaterpillarModel {
     // tiny back spots
     if (i % 2 === 1) seg.add(mesh(ico(0.03, 0), mat(PALETTE.yellow), 0, r * 0.9, 0));
     seg.position.set(0, r, -0.2 - i * 0.19);
-    root.add(seg);
+    pose.add(seg);
     segments.push(seg);
   }
   enableShadows(root);
-  return { root, segments, antennae, materials: [bodyA, bodyB, headMat, feetMat] };
+  return { root, pose, segments, antennae, materials: [bodyA, bodyB, headMat, feetMat] };
 }
 
 // ---------------------------------------------------------------------------
@@ -709,8 +738,31 @@ export function createFenceSegment(length: number): THREE.Group {
   return g;
 }
 
-/** Smiling scarecrow: straw hat, red shirt, arms spread on a crossbar (faces +Z). */
-export function createScarecrow(): THREE.Group {
+/**
+ * Farm scarecrow (faces +Z, base on y = 0): `public/models/scare.glb` (MODEL_SPECS.scarecrow),
+ * falling back to the code-built one if the file is missing.
+ * Returns the outer group (placed by the farm); `sway` is the inner group the wind gently rocks.
+ */
+export function createScarecrow(): { root: THREE.Group; sway: THREE.Group } {
+  const root = new THREE.Group();
+  root.name = 'scarecrow';
+  const sway = new THREE.Group();
+  root.add(sway);
+  const inst = instantiate('scarecrow');
+  if (inst) {
+    inst.root.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    sway.add(inst.root);
+  } else sway.add(proceduralScarecrow());
+  return { root, sway };
+}
+
+/** Old code-built scarecrow: straw hat, red shirt, arms spread on a crossbar (faces +Z). */
+function proceduralScarecrow(): THREE.Group {
   const g = new THREE.Group();
   const wood = mat(PALETTE.woodDark);
   const shirt = mat(0xd9443a);
@@ -1089,9 +1141,11 @@ function glbCaterpillar(): CaterpillarModel | null {
   const inst = instantiate('caterpillar');
   if (!inst) return null;
   const root = new THREE.Group();
+  const pose = new THREE.Group();
+  root.add(pose);
   const body = new THREE.Group();
   body.add(inst.root);
-  root.add(body);
+  pose.add(body);
   const materials = ownMaterials(inst.root);
 
   // The wiggle code keeps animating these (hidden) handles; rig.update() reads them back.
@@ -1111,28 +1165,28 @@ function glbCaterpillar(): CaterpillarModel | null {
   const spine0 = drive('Spine_0');
   const spine1 = drive('Spine_1');
 
-  const rig: ModelRig = {
-    update(dt) {
-      const h = segments.map((s, i) => s.position.y - base(i));
-      const avg = h.reduce((a, b) => a + b, 0) / h.length;
-      // whole-body bounce / stretch / sway / chomp lunge
-      const sq = segments[3].scale.y;
-      body.position.set(segments[2].position.x * 0.8, Math.max(0, avg) * 0.8, segments[0].position.z);
-      body.scale.set(1 / Math.sqrt(sq), sq, 1 / sq);
-      if (inst.mixer) {
-        inst.mixer.update(dt);
-        return;
-      }
+  let h: number[] = [];
+  const rig = makeRig(
+    inst,
+    () => {
       // travelling hump along the spine + chomp nod of the head
       const chomp = segments[0].rotation.x;
       const sway = (segments[1].position.x - segments[4].position.x) * 2.5;
-      head0?.applyXYZ(chomp * 0.6 + (h[0] - h[2]) * 1.6, -sway, 0);
-      head1?.applyXYZ(chomp * 0.5, 0, 0);
+      head0?.applyXYZ(chomp * 0.6 + (h[0] - h[2]) * 1.6, -sway + segments[0].rotation.y, segments[0].rotation.z);
+      head1?.applyXYZ(chomp * 0.5, segments[0].rotation.y * 0.5, 0);
       spine0?.applyXYZ((h[2] - h[4]) * 2.2, sway, 0);
       spine1?.applyXYZ((h[4] - h[6]) * 2.2, sway, 0);
     },
-  };
-  return { root, segments, antennae, materials, rig };
+    () => {
+      h = segments.map((s, i) => s.position.y - base(i));
+      const avg = h.reduce((a, b) => a + b, 0) / h.length;
+      // whole-body bounce / stretch / sway / chomp lunge (on the wrapper, so clips can't fight it)
+      const sq = segments[3].scale.y;
+      body.position.set(segments[2].position.x * 0.8, Math.max(0, avg) * 0.8, segments[0].position.z);
+      body.scale.set(1 / Math.sqrt(sq), sq, 1 / sq);
+    },
+  );
+  return { root, pose, segments, antennae, materials, rig };
 }
 
 /** Phase 1-2 enemy: GLB body in `bodyPivot`, Mixamo leg/wing/head bones driven by proxies. */
@@ -1163,19 +1217,19 @@ function glbChicken(): ChickenModel | null {
   const lR = at('RightUpLeg', root, new THREE.Vector3(-0.17, 0.42, 0));
   const headD = headBone ? new BoneDriver(headBone, inst.root) : null;
 
-  const rig: ModelRig = {
-    update(dt) {
-      if (inst.mixer) {
-        inst.mixer.update(dt);
-        return;
-      }
-      lL.d?.apply(lL.g.rotation);
-      lR.d?.apply(lR.g.rotation);
-      wL.d?.apply(wL.g.rotation, 0.6);
-      wR.d?.apply(wR.g.rotation, 0.6);
-      headD?.apply(head.rotation);
-    },
-  };
+  const neckBone = bone(inst, 'Neck');
+  const neckD = neckBone && neckBone !== headBone ? new BoneDriver(neckBone, inst.root) : null;
+  const rig = makeRig(inst, () => {
+    lL.d?.apply(lL.g.rotation);
+    lR.d?.apply(lR.g.rotation);
+    wL.d?.apply(wL.g.rotation, 0.6);
+    wR.d?.apply(wR.g.rotation, 0.6);
+    // head bob / peck is split over neck + head so the motion reads as a real chicken nod
+    if (neckD) {
+      neckD.apply(head.rotation, 0.45);
+      headD?.apply(head.rotation, 0.65);
+    } else headD?.apply(head.rotation);
+  });
   // The GLB has its own baked eyes; this material only keeps the API (mind-control shows via the aura).
   const eyeMat = ownMat(PALETTE.black);
   const aura = createAura();
@@ -1240,14 +1294,9 @@ function glbHumanoid(key: 'farmer' | 'human', torsoY: number): HumanoidRig | nul
   const spineD = spine ? new BoneDriver(spine, inst.root) : null;
   const headD = head.b ? new BoneDriver(head.b, inst.root) : null;
 
-  const rig: ModelRig = {
-    update(dt) {
-      const lift = torso.position.y - torsoY;
-      body.position.y = lift > 0 ? lift : lift * 0.5;
-      if (inst.mixer) {
-        inst.mixer.update(dt);
-        return;
-      }
+  const rig = makeRig(
+    inst,
+    () => {
       legLD?.apply(legL.g.rotation);
       legRD?.apply(legR.g.rotation);
       spineD?.apply(torso.rotation);
@@ -1255,7 +1304,11 @@ function glbHumanoid(key: 'farmer' | 'human', torsoY: number): HumanoidRig | nul
       armRD?.apply(armR.g.rotation);
       headD?.apply(head.g.rotation);
     },
-  };
+    () => {
+      const lift = torso.position.y - torsoY;
+      body.position.y = lift > 0 ? lift : lift * 0.5;
+    },
+  );
   rig.update(0);
   const headTop = h - (head.b ? posIn(inst.root, head.b).y : h * 0.82);
   return { root, torso, head: head.g, legL: legL.g, legR: legR.g, armL: armL.g, armR: armR.g, inst, armLen, headTop, rig };

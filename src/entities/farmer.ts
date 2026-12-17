@@ -30,6 +30,9 @@ export class Farmer {
   private sightLost = 0;
   private walkPhase = 0;
   private moving = 0;
+  /** "Hey!" jolt when it spots you (1 -> 0). */
+  private jolt = 0;
+  private clock = 0;
   /**
    * Phase 1: any cover on the sight line hides you, even from the farmer's elevated view.
    * Off (Phase 2) = only cover you're pressed up against (CONFIG.farmer.tightCoverRange) counts.
@@ -67,6 +70,7 @@ export class Farmer {
     this.lookYaw = this.yaw;
     this.sweepT = 0;
     this.sightLost = 0;
+    this.jolt = 0;
     this.setState('patrol');
     this.sync();
   }
@@ -167,6 +171,7 @@ export class Farmer {
         break;
     }
 
+    if (event === 'alert') this.jolt = 1;
     this.animate(dt);
     this.sync();
     this.model.rig?.update(dt);
@@ -211,27 +216,80 @@ export class Farmer {
     return false;
   }
 
+  /** Rolling farmer's walk, "Hey!" jolt, braced wind-up, rocking spray recoil, slumped cooldown. */
   private animate(dt: number): void {
     const m = this.model;
+    this.clock += dt;
+    this.jolt = Math.max(0, this.jolt - dt * 2.5);
+    const st = this.state;
+    let swing = 0;
+    let bob = 0;
     if (this.moving > 0) {
       this.walkPhase += dt * this.moving * 2.6;
-      const s = Math.sin(this.walkPhase);
-      m.legL.rotation.x = s * 0.5;
-      m.legR.rotation.x = -s * 0.5;
-      m.armL.rotation.x = -s * 0.4;
-      m.torso.position.y = 1.25 + Math.abs(Math.cos(this.walkPhase)) * 0.06;
-    } else {
-      m.legL.rotation.x = m.legR.rotation.x = 0;
-      m.armL.rotation.x = 0;
-      m.torso.position.y = 1.25;
+      swing = Math.sin(this.walkPhase);
+      bob = Math.abs(Math.cos(this.walkPhase));
     }
+    const walkK = this.moving > 0 ? Math.min(1, this.moving / CONFIG.farmer.patrolSpeed) : 0;
+    const hurry = st === 'pursue' ? 1 : 0;
+    m.legL.rotation.x = swing * (0.5 + hurry * 0.15);
+    m.legR.rotation.x = -swing * (0.5 + hurry * 0.15);
+    m.armL.rotation.x = -swing * (0.4 + hurry * 0.2) * walkK;
+    m.armL.rotation.z = 0;
+    // heavy, rolling gait: torso bobs, sways over the planted leg and counter-twists against the stride
+    const breathe = Math.sin(this.clock * 1.8) * 0.012;
+    let ty = 1.25 + bob * 0.07 * walkK + breathe;
+    let lean = hurry * 0.12 * walkK;
+    let twist = -swing * 0.12 * walkK;
+    let roll = swing * 0.05 * walkK;
+    let nod = Math.sin(this.walkPhase * 2) * 0.05 * walkK;
+    const t = this.timer;
+    if (st === 'windup') {
+      // plant the feet, rear back and brace for the spray
+      const k = Math.min(1, t / CONFIG.farmer.windupTime);
+      lean = -0.18 * k;
+      ty = 1.25 - 0.06 * k;
+      twist = 0.12 * k + Math.sin(t * 40) * 0.015;
+      m.legL.rotation.x = -0.25 * k;
+      m.legR.rotation.x = 0.2 * k;
+      m.armL.rotation.x = -0.5 * k;
+      m.armL.rotation.z = 0.3 * k;
+      nod = 0.1 * k;
+    } else if (st === 'spray') {
+      // rocking back against the pressure of the sprayer, swinging it slightly side to side
+      lean = -0.1 + Math.sin(t * 9) * 0.05;
+      twist = Math.sin(t * 3.2) * 0.12;
+      roll = Math.sin(t * 9) * 0.025;
+      ty = 1.22 + Math.sin(t * 18) * 0.012;
+      m.legL.rotation.x = -0.25;
+      m.legR.rotation.x = 0.2;
+      m.armL.rotation.x = -0.6;
+      m.armL.rotation.z = 0.35;
+    } else if (st === 'cooldown') {
+      // catching his breath: shoulders slump, chest heaves
+      lean = 0.1 + Math.sin(t * 5) * 0.03;
+      ty = 1.22 + Math.sin(t * 5) * 0.015;
+      nod = 0.15;
+    }
+    // "Hey!": jerk upright and push the head forward
+    lean -= Math.sin(this.jolt * Math.PI) * 0.18;
+    nod += Math.sin(this.jolt * Math.PI) * 0.25;
+    const r = Math.min(1, dt * 12);
+    m.torso.position.y += (ty - m.torso.position.y) * r;
+    m.torso.rotation.x += (lean - m.torso.rotation.x) * r;
+    m.torso.rotation.y += (twist - m.torso.rotation.y) * r;
+    m.torso.rotation.z += (roll - m.torso.rotation.z) * r;
     // aim the sprayer arm: raised during windup/spray
-    const aiming = this.state === 'windup' || this.state === 'spray';
-    const shake = this.state === 'spray' ? Math.sin(this.timer * 50) * 0.04 : 0;
+    const aiming = st === 'windup' || st === 'spray';
+    const shake = st === 'spray' ? Math.sin(t * 50) * 0.04 : 0;
     m.armR.rotation.x += ((aiming ? -1.45 : -1.1) + shake - m.armR.rotation.x) * Math.min(1, dt * 10);
     // head follows the gaze sweep
-    m.head.rotation.y = this.lookYaw - this.yaw;
+    m.head.rotation.y = this.lookYaw - this.yaw - m.torso.rotation.y;
+    m.head.rotation.x = nod;
     this.sprayZone.mesh.rotation.y = this.sprayYaw - this.yaw;
+    m.rig?.setAnim(
+      st === 'spray' ? 'attack' : st === 'windup' ? 'windup' : this.moving > 0 ? (st === 'pursue' ? 'run' : 'walk') : 'idle',
+      this.moving > 0 ? 0.6 + walkK * 0.4 : 1,
+    );
   }
 
   private sync(): void {

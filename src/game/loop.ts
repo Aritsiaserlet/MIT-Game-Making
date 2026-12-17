@@ -94,6 +94,10 @@ export class Game {
   private lastChompAt = -10;
   private wasHidden = false;
   private hiddenPopAt = -10;
+  /** Spotted-by-an-enemy screen FX: smoothed red-edge level, last frame's state, last alert time. */
+  private spottedLevel = 0;
+  private wasSpotted = false;
+  private spottedFxAt = -10;
   private trailAcc = 0;
   private winBoomDone = false;
   private qte = { fill: 0, time: 0, chicken: null as Chicken | null, peckT: 0 };
@@ -238,6 +242,9 @@ export class Game {
     this.lastChompAt = -10;
     this.wasHidden = false;
     this.hiddenPopAt = -10;
+    this.spottedLevel = 0;
+    this.wasSpotted = false;
+    this.spottedFxAt = -10;
     this.trailAcc = 0;
     this.winBoomDone = false;
     this.boss.object.rotation.set(0, 0, 0);
@@ -444,7 +451,13 @@ export class Game {
         break;
     }
 
+    this.updateSpottedFx(dt);
     const stage = this.run.stage;
+    // caterpillar body-language flags (chewing / flattened while hidden / wriggling in the beak)
+    this.cat.eating = this.phase === 'eating';
+    this.cat.struggling = this.phase === 'grabbed';
+    this.cat.struggle = this.qte.fill;
+    if (this.phase !== 'playing') this.cat.hidden = false;
     if (stage === 1 && this.phase !== 'evolving' && this.phase !== 'title') this.cat.animate(dt, this.time);
     if (stage === 2 || (this.phase === 'evolving' && this.fly.object.visible)) this.fly.animate(dt, this.time, this.run.weaponCharges);
     if (stage === 3 || (this.phase === 'evolving' && this.human.object.visible)) this.human.animate(dt);
@@ -687,6 +700,10 @@ export class Game {
     this.targetCabbage = null;
     sfx.grabbed();
     sfx.peck();
+    // caught! hard jolt + red flash
+    this.hud.flashDamage('heavy');
+    this.addShake(0.22);
+    this.hitStop(0.05);
     this.hud.setStealth(false, true);
     this.hud.setQte(true, 0, 1);
   }
@@ -710,6 +727,8 @@ export class Game {
     this.qte.peckT -= dt;
     if (this.qte.peckT <= 0) {
       sfx.peck();
+      this.hud.flashDamage('light');
+      this.addShake(0.07);
       this.qte.peckT = 0.5 + Math.random() * 0.2;
     }
     this.input.consumeClicks();
@@ -738,7 +757,8 @@ export class Game {
     } else if (this.qte.time <= 0) {
       // Failed the QTE: lose a heart. Last heart = gobbled up.
       this.run.hearts = Math.max(0, this.run.hearts - 1);
-      this.hud.flashDamage();
+      this.hud.flashDamage('heavy');
+      this.addShake(0.26);
       sfx.heartLost();
       this.cat.hit();
       this.floats.spawn(this.tmpV2.set(beak.x, beak.y + 0.4, beak.z), '-1 ♥', 'dmg');
@@ -1289,7 +1309,9 @@ export class Game {
     if (b.invuln > 0) return;
     this.run.hearts = Math.max(0, this.run.hearts - 1);
     b.hit();
-    this.hud.flashDamage();
+    this.hud.flashDamage('heavy');
+    this.addShake(0.26);
+    this.hitStop(0.05);
     sfx.heartLost();
     b.knockback(b.pos.x - from.x, b.pos.z - from.z, CONFIG.hearts.knockback);
     b.invuln = CONFIG.hearts.invulnTime;
@@ -1308,7 +1330,7 @@ export class Game {
     this.hitStop(0.16);
     this.addShake(0.35);
     this.slowMo(0.6, 0.35);
-    this.hud.flashDamage();
+    this.hud.flashDamage('heavy');
     this.hud.flashScreen('radial-gradient(circle, rgba(255,60,40,0.15), rgba(160,0,0,0.6))');
     sfx.heartLost();
     sfx.punch(true);
@@ -1321,6 +1343,30 @@ export class Game {
     this.floats.spawn(this.tmpV2.set(b.pos.x, 2.3, b.pos.z), 'K.O.!', 'crit', 1.4, 1.6);
     this.syncHud();
     this.die('chickenKO');
+  }
+
+  /**
+   * Red "you've been seen" feedback. The moment a chicken or the farmer starts hunting you: red edge flash +
+   * short alert shake + "SPOTTED!" pop + alarm sting. While still hunted a soft red edge lingers, and it
+   * fades away once every enemy loses you (faster when you duck out of sight = HIDDEN).
+   */
+  private updateSpottedFx(dt: number): void {
+    const stage = this.run.stage;
+    const live = this.phase === 'playing' || this.phase === 'eating' || this.phase === 'grabbed';
+    const spotted =
+      live && stage < 3 && (this.chickens.some((c) => c.hostile && c.alerted) || this.farmer.alerted);
+    if (spotted && !this.wasSpotted && this.phase !== 'grabbed' && this.time - this.spottedFxAt > 1.2) {
+      this.spottedFxAt = this.time;
+      this.hud.spottedAlert();
+      this.addShake(0.1);
+      sfx.alert();
+    }
+    this.wasSpotted = spotted;
+    const goal = spotted ? 0.6 : 0;
+    const rate = goal > this.spottedLevel ? 10 : this.wasHidden ? 2.6 : 1.1;
+    this.spottedLevel += (goal - this.spottedLevel) * (1 - Math.exp(-rate * dt));
+    if (!live) this.spottedLevel = 0;
+    this.hud.setSpottedLevel(this.spottedLevel, dt);
   }
 
   private updateStealthHud(): void {
@@ -1342,6 +1388,7 @@ export class Game {
     const hidden = shielded && !seen;
     this.hud.setStealth(hidden, spotted);
     const showing = hidden && !spotted;
+    this.cat.hidden = showing && this.run.stage === 1;
     if (showing && !this.wasHidden && this.time - this.hiddenPopAt > 0.9) {
       this.hiddenPopAt = this.time;
       sfx.pop();

@@ -214,10 +214,12 @@ export function buildFarm(): Farm {
   const keepOut: { x: number; z: number; r: number }[] = [];
 
   // Scarecrow: left of the field, smiling in toward the cabbages
+  // (Session 10: the model is `public/models/scare.glb`, normalized to 2.9 tall with its base on y = 0.)
   const scarecrow = createScarecrow();
-  scarecrow.position.set(-18.9, 0, -3);
-  scarecrow.rotation.y = Math.PI / 2 - 0.35;
-  root.add(scarecrow);
+  scarecrow.root.position.set(-18.9, 0, -3);
+  // faces +Z -> yaw it to look straight at the middle of the cabbage field (0, 0)
+  scarecrow.root.rotation.y = Math.atan2(0 - scarecrow.root.position.x, 0 - scarecrow.root.position.z);
+  root.add(scarecrow.root);
   keepOut.push({ x: -18.9, z: -3, r: 2.2 });
 
   // Cloth leaf banner arch: right of the field
@@ -354,8 +356,11 @@ export function buildFarm(): Farm {
     windmillBlades: windmill.blades,
     clouds,
     obstacles: [],
-    update(dt: number) {
+    update(dt: number, time: number) {
       windmill.blades.rotation.z += dt * 0.55;
+      // the scarecrow creaks gently in the breeze (pivots at its base, so it stays planted on y = 0)
+      scarecrow.sway.rotation.z = Math.sin(time * 0.9) * 0.025 + Math.sin(time * 2.3) * 0.008;
+      scarecrow.sway.rotation.x = Math.sin(time * 0.7 + 1.3) * 0.015;
       for (const [i, c] of clouds.entries()) {
         c.position.x += dt * (0.5 + (i % 3) * 0.2);
         if (c.position.x > 95) c.position.x = -95;

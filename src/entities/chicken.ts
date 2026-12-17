@@ -109,6 +109,8 @@ export class Chicken {
   /** Happy hopping after being cured (seconds left). */
   private joy = 0;
   private hop = 0;
+  /** Startled jump when it spots you (1 -> 0). */
+  private startle = 0;
   /** Purified by the butterfly's weapon: friendly forever, never attacks. */
   cured = false;
   /** Phase 2: weapon hits left before this chicken is freed. */
@@ -187,6 +189,7 @@ export class Chicken {
     this.flipSlide = { x: 0, z: 0 };
     this.joy = 0;
     this.hop = 0;
+    this.startle = 0;
     this.lungeLeft = 0;
     this.lunger = false;
     this.attackToken = true;
@@ -195,7 +198,9 @@ export class Chicken {
     this.model.root.rotation.set(0, 0, 0);
     this.setMindControl(true);
     this.model.head.rotation.set(0, 0, 0);
+    this.model.head.position.z = 0.4;
     this.model.bodyPivot.rotation.set(0, 0, 0);
+    this.model.bodyPivot.position.set(0, 0, 0);
     this.sync();
   }
 
@@ -281,6 +286,7 @@ export class Chicken {
     this.auraT += dt;
     if (this.joy > 0) this.joy = Math.max(0, this.joy - dt);
     if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 3);
+    if (this.startle > 0) this.startle = Math.max(0, this.startle - dt * 2.6);
     if (this.model.aura.visible) {
       const k = 1 + Math.sin(this.auraT * 5) * 0.06;
       this.model.aura.scale.set(k, k, k);
@@ -467,9 +473,13 @@ export class Chicken {
     const m = this.model;
     // lean back, head pulled in, wings raised and trembling
     const tremble = Math.sin(t * 60) * 0.05 * k;
+    // squat low and rock back, tail waggling side to side like a cat about to pounce
     m.bodyPivot.rotation.x = -0.4 * k + tremble;
-    m.bodyPivot.position.y = -0.06 * k;
+    m.bodyPivot.rotation.y = Math.sin(t * 18) * 0.12 * k;
+    m.bodyPivot.rotation.z = Math.sin(t * 47) * 0.04 * k;
+    m.bodyPivot.position.y = -0.12 * k;
     m.head.rotation.x = -0.35 * k;
+    m.head.position.z = 0.4 - 0.08 * k;
     m.wingL.rotation.z = 0.8 * k + Math.sin(t * 50) * 0.15;
     m.wingR.rotation.z = -0.8 * k - Math.sin(t * 50) * 0.15;
     m.legL.rotation.x = m.legR.rotation.x = 0.25 * k;
@@ -510,8 +520,11 @@ export class Chicken {
     // body thrust forward, legs a blur, wings swept back
     const m = this.model;
     const t = this.timer;
-    m.bodyPivot.rotation.x = 0.45;
-    m.head.rotation.x = 0.35;
+    // thrown forward like a spear: body pitched down, neck stretched out, a little bounce per stride
+    m.bodyPivot.rotation.set(0.6, 0, Math.sin(t * 45) * 0.06);
+    m.bodyPivot.position.y = Math.abs(Math.sin(t * 22.5)) * 0.08;
+    m.head.rotation.x = 0.45;
+    m.head.position.z = 0.6;
     m.legL.rotation.x = Math.sin(t * 45) * 0.9;
     m.legR.rotation.x = -Math.sin(t * 45) * 0.9;
     m.wingL.rotation.z = 1.1;
@@ -536,10 +549,14 @@ export class Chicken {
     const L = CONFIG.butterfly.lunge;
     const t = this.timer;
     const m = this.model;
+    // woozy: head shakes "no-no", body wobbles in a slow circle, knees buckle now and then
     m.head.rotation.z = Math.sin(t * 9) * 0.45;
+    m.head.rotation.y = Math.sin(t * 5.5) * 0.35;
     m.head.rotation.x = 0.15 + Math.sin(t * 4.5) * 0.1;
-    m.bodyPivot.rotation.z = Math.sin(t * 9) * 0.12;
-    m.bodyPivot.rotation.x = Math.sin(t * 4.5) * 0.06;
+    m.head.position.z += (0.4 - m.head.position.z) * Math.min(1, dt * 10);
+    m.bodyPivot.rotation.z = Math.sin(t * 9) * 0.12 + Math.sin(t * 2.6) * 0.1;
+    m.bodyPivot.rotation.x = Math.sin(t * 4.5) * 0.06 + Math.cos(t * 2.6) * 0.08;
+    m.bodyPivot.position.y = -Math.max(0, Math.sin(t * 3.1)) * 0.07;
     m.wingL.rotation.z = 0.25 + Math.sin(t * 6) * 0.15;
     m.wingR.rotation.z = -0.25 - Math.sin(t * 6) * 0.15;
     m.legL.rotation.x = m.legR.rotation.x = 0;
@@ -548,6 +565,7 @@ export class Chicken {
     if (t >= L.recoverTime) {
       m.head.rotation.set(0, 0, 0);
       m.bodyPivot.rotation.set(0, 0, 0);
+      m.bodyPivot.position.y = 0;
       if (this.canSee(target, cabbages, true)) return this.spot(target);
       this.returnToRoute();
     }
@@ -629,6 +647,7 @@ export class Chicken {
     this.lastSeen = { ...t.pos };
     this.sightLost = 0;
     this.setState('alert');
+    this.startle = 1;
     return 'alert';
   }
 
@@ -641,8 +660,9 @@ export class Chicken {
     if (s !== 'peck') this.model.head.rotation.x = 0;
     if (s !== 'windup' && s !== 'lunge' && s !== 'dazed') {
       // leaving an attack pose: settle the body back to neutral
-      this.model.bodyPivot.rotation.x = 0;
+      this.model.bodyPivot.rotation.set(0, 0, 0);
       this.model.bodyPivot.position.y = 0;
+      this.model.head.rotation.y = 0;
     }
   }
 
@@ -683,22 +703,77 @@ export class Chicken {
     return false;
   }
 
+  /** Walk cycle + idle / startle / joy layers (attack, stun and grab poses are set in their state updates). */
   private animate(dt: number): void {
     const m = this.model;
+    const st = this.state;
+    const locomotion = st === 'patrol' || st === 'peck' || st === 'chase' || st === 'search' || st === 'circle' || st === 'alert';
     if (this.moving > 0) {
+      const running = st === 'chase';
       this.walkPhase += dt * this.moving * 6;
-      m.legL.rotation.x = Math.sin(this.walkPhase) * 0.6;
-      m.legR.rotation.x = -Math.sin(this.walkPhase) * 0.6;
-      m.bodyPivot.position.y = Math.abs(Math.sin(this.walkPhase)) * 0.06;
-      m.head.position.z = 0.4 + Math.sin(this.walkPhase * 2) * 0.06;
-      const flap = this.state === 'chase' ? Math.sin(this.walkPhase * 3) * 0.7 : 0;
+      const w = this.walkPhase;
+      m.legL.rotation.x = Math.sin(w) * (running ? 0.8 : 0.6);
+      m.legR.rotation.x = -Math.sin(w) * (running ? 0.8 : 0.6);
+      m.bodyPivot.position.y = Math.abs(Math.sin(w)) * (running ? 0.09 : 0.06);
+      // the classic chicken walk: head shoots forward / pulls back twice per stride and nods with it
+      m.head.position.z = 0.4 + Math.sin(w * 2) * (running ? 0.09 : 0.07);
+      m.head.rotation.x = Math.sin(w * 2 + 0.6) * 0.12 + (running ? 0.12 : 0);
+      if (locomotion) {
+        // waddle: roll onto the planted foot, lean forward when running
+        m.bodyPivot.rotation.z = Math.sin(w) * (running ? 0.07 : 0.11);
+        m.bodyPivot.rotation.x = running ? 0.22 : 0.04;
+        m.bodyPivot.rotation.y = Math.sin(w) * 0.06;
+      }
+      const flap = running ? Math.sin(w * 3) * 0.7 : st === 'circle' ? 0.25 + Math.sin(w * 2) * 0.2 : Math.sin(w) * 0.08;
       m.wingL.rotation.z = flap;
       m.wingR.rotation.z = -flap;
     } else {
       m.legL.rotation.x = m.legR.rotation.x = 0;
-      m.bodyPivot.position.y = 0;
-      if (this.state === 'peck') m.head.rotation.x = Math.max(0, Math.sin(this.timer * 9)) * 0.9;
+      if (st !== 'windup' && st !== 'lunge' && st !== 'dazed') m.bodyPivot.position.y = 0;
+      if (st !== 'windup' && st !== 'lunge') m.head.position.z += (0.4 - m.head.position.z) * Math.min(1, dt * 12);
+      if (locomotion) {
+        m.bodyPivot.rotation.z *= Math.exp(-10 * dt);
+        m.bodyPivot.rotation.y *= Math.exp(-10 * dt);
+        m.bodyPivot.rotation.x *= Math.exp(-10 * dt);
+        // idle: wings tucked, tiny breathing bob
+        m.wingL.rotation.z = m.wingR.rotation.z = 0;
+        m.bodyPivot.position.y = Math.sin(this.auraT * 2.4) * 0.012;
+      }
+      if (st === 'peck') {
+        // dip the whole body forward with each peck, head darting down fast
+        const p = Math.max(0, Math.sin(this.timer * 9));
+        m.head.rotation.x = p * 0.9;
+        m.bodyPivot.rotation.x = p * 0.22;
+        m.head.position.z = 0.4 + p * 0.08;
+      }
     }
+    // startled "!": a little jump with wings thrown up and the head snapping up
+    if (this.startle > 0 && st === 'alert') {
+      const k = this.startle;
+      m.wingL.rotation.z = 1.1 * k + Math.sin(this.timer * 40) * 0.3 * k;
+      m.wingR.rotation.z = -m.wingL.rotation.z;
+      m.head.rotation.x = -0.45 * k;
+      m.bodyPivot.rotation.x = -0.2 * k;
+    }
+    // freed: happy wing flaps + chest puffed while it hops around
+    if (this.joy > 0 && this.cured) {
+      const k = Math.min(1, this.joy);
+      const f = Math.sin(this.joy * 24) * 0.9 * k;
+      m.wingL.rotation.z = 0.5 * k + f;
+      m.wingR.rotation.z = -(0.5 * k + f);
+      m.head.rotation.x = -0.3 * k + Math.sin(this.joy * 18) * 0.15;
+      m.bodyPivot.rotation.x = -0.15 * k;
+    }
+    // GLB: report the state (plays an embedded clip if the file has one, otherwise the bones follow the handles)
+    const anim =
+      st === 'lunge' || st === 'grabbing' ? 'attack'
+      : st === 'windup' ? 'windup'
+      : st === 'dazed' || st === 'stunned' ? (this.flipDur > 0 ? 'fall' : 'stunned')
+      : st === 'eating' || st === 'peck' ? 'eat'
+      : this.joy > 0 && this.cured ? 'celebrate'
+      : this.moving > 0 ? (st === 'chase' ? 'run' : 'walk')
+      : 'idle';
+    m.rig?.setAnim(anim, this.moving > 0 ? this.moving / CONFIG.chicken.patrolSpeed : 1);
   }
 
   private sync(): void {
@@ -710,7 +785,10 @@ export class Chicken {
     const f = this.flip;
     const e = f * f * (3 - 2 * f);
     const arc = f > 0 && f < 1 ? Math.sin(f * Math.PI) * 0.5 : 0;
-    this.model.root.position.set(this.pos.x, this.hop + e * 1.3 + arc, this.pos.z);
-    this.model.root.rotation.set(0, this.yaw, e * Math.PI);
+    const startleHop = this.state === 'alert' ? Math.sin(this.startle * Math.PI) * 0.32 : 0;
+    // a happy twirl on the first hops after being freed
+    const twirl = this.cured && this.joy > 0.9 ? ((1.8 - this.joy) / 0.9) * Math.PI * 2 : 0;
+    this.model.root.position.set(this.pos.x, this.hop + startleHop + e * 1.3 + arc, this.pos.z);
+    this.model.root.rotation.set(0, this.yaw + twirl, e * Math.PI);
   }
 }
