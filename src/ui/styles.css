@@ -5,18 +5,19 @@
    at most one slim wood/cream pill per element.
    ===================================================================== */
 :root {
-  --font-display: 'Rubik', 'Nunito', 'Trebuchet MS', 'Segoe UI Rounded', 'Noto Sans Thai', 'Tahoma', system-ui, sans-serif;
-  --font-body: 'Nunito', 'Trebuchet MS', 'Segoe UI Rounded', 'Noto Sans Thai', 'Tahoma', system-ui, sans-serif;
+  --font-display: 'Fredoka', 'Mitr', 'Nunito', 'Segoe UI Rounded', 'Trebuchet MS', system-ui, sans-serif;
+  --font-body: 'Nunito', 'Mitr', 'Segoe UI Rounded', 'Trebuchet MS', system-ui, sans-serif;
 
   --cream: #fff7e6;
   --cream-bright: #fffdf7;
+  --track-trough: linear-gradient(180deg, #dfc7a0 0%, #f3e6cc 100%);
   --wood-light: #c47a44;
   --wood-dark: #8f4e24;
   --cocoa: #4a2b18;
   --ink: #3d2212;
   --leaf-light: #8ce05a;
   --leaf-dark: #4ba62e;
-  --leaf-stroke: #2b6618;
+  --leaf-stroke: #265c14;
   --gold-light: #ffe26a;
   --gold-dark: #f0a21e;
   --gold-stroke: #7a4204;
@@ -25,15 +26,15 @@
   --heart-stroke: #8f1d2c;
   --salt-fill: #f4f9fd;
   --salt-stroke: #42586e;
-  --scrim-soft: radial-gradient(ellipse at center, rgba(255, 248, 232, 0.86) 0%, rgba(255, 245, 224, 0.52) 55%, rgba(66, 36, 20, 0.18) 100%);
+  --scrim-soft: radial-gradient(ellipse at center, rgba(58, 34, 16, 0.2) 0%, rgba(44, 24, 10, 0.42) 100%);
 
   --pill-3d-border: 3px solid var(--cocoa);
   --pill-3d-shadow: 0 4px 0 var(--cocoa), inset 0 2px 0 rgba(255, 255, 255, 0.35);
   --wood-grad: linear-gradient(180deg, #d58b52 0%, var(--wood-light) 45%, var(--wood-dark) 100%);
-  --leaf-grad: linear-gradient(180deg, #a6ea6a 0%, var(--leaf-light) 40%, var(--leaf-dark) 100%);
+  --leaf-grad: linear-gradient(180deg, #7ad848 0%, #57b831 46%, #398a1f 100%);
   --gold-grad: linear-gradient(180deg, #fff09a 0%, var(--gold-light) 40%, var(--gold-dark) 100%);
-  --coral-grad: linear-gradient(180deg, #ff9aa8 0%, var(--heart-light) 40%, var(--heart-dark) 100%);
-  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0 38%, rgba(255, 255, 255, 0) 38%);
+  --coral-grad: linear-gradient(180deg, #ff8f9e 0%, #f05568 45%, #cc2f43 100%);
+  --sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.48) 0 38%, rgba(255, 255, 255, 0) 38%);
 
   /* legacy alias */
   --font: var(--font-body);
@@ -76,6 +77,11 @@ body {
 .overlay.show {
   pointer-events: auto;
 }
+#ui.is-paused .world-label,
+#ui.is-paused .float-text {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
 
 /* ---------------- Outlined storybook type ----------------
    paint-order keeps the stroke BEHIND the fill so Thai vowels / tone marks
@@ -86,19 +92,19 @@ body {
   paint-order: stroke fill;
   -webkit-text-stroke-color: var(--cocoa);
   font-family: var(--font-display);
-  font-weight: 900;
+  font-weight: 700;
 }
 .cozy-stroke-sm {
-  -webkit-text-stroke-width: 3.5px;
-  text-shadow: 0 2px 0 var(--cocoa), 0 4px 8px rgba(45, 24, 10, 0.35);
+  -webkit-text-stroke-width: 2.6px;
+  text-shadow: 0 2px 0 var(--cocoa), 0 3px 8px rgba(45, 24, 10, 0.4);
 }
 .cozy-stroke-md {
-  -webkit-text-stroke-width: 5px;
+  -webkit-text-stroke-width: 4.5px;
   text-shadow: 0 3px 0 var(--cocoa), 0 6px 12px rgba(45, 24, 10, 0.38);
 }
 .cozy-stroke-lg {
-  -webkit-text-stroke-width: 7px;
-  text-shadow: 0 4px 0 var(--cocoa), 0 8px 18px rgba(45, 24, 10, 0.42);
+  -webkit-text-stroke-width: 6.5px;
+  text-shadow: 0 4px 0 var(--cocoa), 0 8px 18px rgba(45, 24, 10, 0.4);
 }
 
 kbd {
@@ -136,18 +142,19 @@ kbd {
   position: absolute;
   top: 16px;
   left: 16px;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 46px;
-  padding: 0 18px 0 8px;
+  padding: 0 16px 0 8px;
   border: var(--pill-3d-border);
   border-radius: 999px;
   background: var(--wood-grad);
   box-shadow: var(--pill-3d-shadow), inset 0 0 0 2px rgba(255, 247, 230, 0.45);
   font-family: var(--font-display);
-  font-size: 26px;
-  font-weight: 900;
+  font-size: 25px;
+  font-weight: 700;
   color: var(--cream-bright);
   text-shadow: 0 2px 0 var(--cocoa);
   font-variant-numeric: tabular-nums;
@@ -160,7 +167,7 @@ kbd {
 }
 .score {
   display: inline-block;
-  min-width: 1.4em;
+  line-height: 1;
 }
 .score.pop {
   animation: pop-cozy 0.25s ease-out;
@@ -177,6 +184,7 @@ kbd {
   position: absolute;
   top: 14px;
   left: 50%;
+  z-index: 10;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -184,7 +192,7 @@ kbd {
   text-align: center;
 }
 .phase-label {
-  padding: 3px 16px 4px;
+  padding: 4px 16px 4px;
   border: var(--pill-3d-border);
   border-radius: 999px;
   background: var(--leaf-grad);
@@ -192,7 +200,7 @@ kbd {
   color: var(--cream-bright);
   font-family: var(--font-display);
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.4px;
   white-space: nowrap;
   text-shadow: 0 1.5px 0 var(--leaf-stroke);
@@ -244,9 +252,9 @@ kbd {
   display: block;
 }
 .boss-name {
-  font-size: 14px;
-  letter-spacing: 1.2px;
-  white-space: nowrap;
+  font-size: clamp(12px, 1.8vw, 15px);
+  letter-spacing: 1px;
+  white-space: normal;
   color: #ffd2c8;
 }
 .boss-bar.vulnerable .boss-name::after {
@@ -291,6 +299,7 @@ kbd {
   position: absolute;
   top: 16px;
   right: 16px;
+  z-index: 10;
   display: flex;
   gap: 10px;
 }
@@ -326,6 +335,7 @@ kbd {
   position: absolute;
   left: 16px;
   bottom: 16px;
+  z-index: 10;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -334,8 +344,8 @@ kbd {
   flex: none;
   display: grid;
   place-items: center;
-  width: 58px;
-  height: 58px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   border: 4px solid var(--cocoa);
   background: radial-gradient(circle at 35% 30%, #f4ffe2, #c8f19c 70%);
@@ -353,14 +363,14 @@ kbd {
   display: block;
 }
 .bars {
-  width: 240px;
+  width: 268px;
 }
 .prog-label {
-  font-size: 13px;
-  letter-spacing: 0.4px;
+  font-size: 13.5px;
+  letter-spacing: 0.3px;
   line-height: 1.3;
   color: var(--cream-bright);
-  margin: 0 0 3px 2px;
+  margin: 0 0 4px 2px;
 }
 .bar-line {
   display: flex;
@@ -377,11 +387,11 @@ kbd {
 .bar {
   position: relative;
   flex: 1;
-  height: 18px;
+  height: 19px;
   border-radius: 999px;
-  background: var(--cocoa);
+  background: var(--track-trough);
   border: 3px solid var(--cocoa);
-  box-shadow: 0 3px 0 rgba(74, 43, 24, 0.55);
+  box-shadow: inset 0 3px 5px rgba(74, 43, 24, 0.28), 0 3px 0 rgba(74, 43, 24, 0.6);
   overflow: hidden;
 }
 .bar .fill {
@@ -397,12 +407,12 @@ kbd {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  gap: 6px 8px;
   margin-top: 7px;
 }
 .hearts {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
 .heart {
   display: block;
@@ -414,14 +424,14 @@ kbd {
   filter: drop-shadow(0 2px 0 rgba(74, 43, 24, 0.65));
 }
 .heart.empty .hb {
-  fill: rgba(255, 247, 230, 0.28);
-  stroke: rgba(143, 29, 44, 0.6);
+  fill: #7b695e;
+  stroke: var(--cocoa);
 }
 .heart.empty .hs {
   display: none;
 }
 .heart.empty svg {
-  filter: drop-shadow(0 1px 0 rgba(74, 43, 24, 0.35));
+  filter: drop-shadow(0 1.5px 0 rgba(74, 43, 24, 0.5));
 }
 .heart.lost {
   animation: heartlost 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
@@ -442,20 +452,21 @@ kbd {
 .weapon-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   height: 28px;
-  padding: 0 10px 0 4px;
+  padding: 0 11px 0 5px;
   border-radius: 999px;
-  border: 2.5px solid rgba(74, 43, 24, 0.55);
-  background: rgba(74, 43, 24, 0.38);
+  border: 2.5px solid var(--cocoa);
+  background: rgba(66, 36, 20, 0.8);
+  box-shadow: 0 2px 0 rgba(74, 43, 24, 0.6);
   font-family: var(--font-display);
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 700;
   white-space: nowrap;
-  color: var(--cream);
+  color: var(--cream-bright);
 }
 .weapon-row .sub {
-  opacity: 0.9;
+  opacity: 0.95;
   text-shadow: 0 1px 0 var(--cocoa);
 }
 .weapon-row.armed {
@@ -463,7 +474,7 @@ kbd {
   background: var(--gold-grad);
   box-shadow: 0 3px 0 var(--cocoa), inset 0 2px 0 rgba(255, 255, 255, 0.4);
   color: var(--cocoa);
-  font-size: 16px;
+  font-size: 15px;
 }
 .weapon-row.pop {
   animation: pop-cozy 0.35s ease-out;
@@ -473,24 +484,25 @@ kbd {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   height: 28px;
-  padding: 0 10px 0 4px;
+  padding: 0 10px 0 5px;
   border-radius: 999px;
-  border: 2.5px solid rgba(74, 43, 24, 0.55);
-  background: rgba(74, 43, 24, 0.38);
+  border: 2.5px solid var(--cocoa);
+  background: rgba(66, 36, 20, 0.8);
+  box-shadow: 0 2px 0 rgba(74, 43, 24, 0.6);
   overflow: hidden;
   font-family: var(--font-display);
   font-size: 13px;
-  font-weight: 900;
+  font-weight: 700;
   white-space: nowrap;
-  color: #fff;
+  color: var(--cream-bright);
 }
 .dodge-chip .dodge-fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0;
-  background: rgba(255, 226, 106, 0.35);
+  background: rgba(255, 226, 106, 0.42);
   pointer-events: none;
 }
 .dodge-chip kbd,
@@ -499,10 +511,12 @@ kbd {
 }
 .dodge-chip kbd {
   font-size: 10px;
-  opacity: 0.6;
+  padding: 0 5px;
+  border-bottom-width: 2px;
+  opacity: 0.88;
 }
 .dodge-chip .dodge-label {
-  opacity: 0.75;
+  opacity: 0.92;
   text-shadow: 0 1px 0 var(--cocoa);
 }
 .dodge-chip.ready {
@@ -532,15 +546,34 @@ kbd {
   filter: grayscale(0.8);
 }
 
-/* Bottom-right controls hint (frameless) */
+/* Bottom-right controls hint (frameless with crisp inline keycaps) */
 .hint {
   position: absolute;
   right: 18px;
   bottom: 18px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 13px;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
   color: var(--cream-bright);
   white-space: nowrap;
+}
+.hint-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hint kbd {
+  font-size: 11px;
+  padding: 1px 6px;
+  margin: 0;
+  border-radius: 6px;
+  border-bottom-width: 2.5px;
+}
+.hint-sep {
+  opacity: 0.75;
 }
 
 /* Stealth badges: slim 3D pills stacked above the eating prompt */
@@ -548,6 +581,7 @@ kbd {
   position: absolute;
   left: 50%;
   bottom: 112px;
+  z-index: 10;
   transform: translateX(-50%) scale(0.8);
   display: flex;
   align-items: center;
@@ -557,9 +591,9 @@ kbd {
   border-radius: 999px;
   box-shadow: var(--pill-3d-shadow);
   font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 17px;
-  letter-spacing: 1.2px;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 1px;
   color: var(--cream-bright);
   opacity: 0;
   transition: opacity 0.25s ease-out, transform 0.35s cubic-bezier(0.34, 1.8, 0.64, 1);
@@ -567,6 +601,10 @@ kbd {
 .badge.show {
   opacity: 1;
   transform: translateX(-50%) scale(1);
+}
+.hud.qte-on .badge {
+  opacity: 0 !important;
+  visibility: hidden;
 }
 .hidden-badge {
   background: var(--leaf-grad);
@@ -580,15 +618,19 @@ kbd {
     box-shadow: var(--pill-3d-shadow), 0 0 18px 4px rgba(140, 224, 90, 0.75);
   }
 }
-.hidden-badge .icon svg {
+.hidden-badge .icon svg,
+.spotted-badge .icon svg {
   width: 20px;
   height: 20px;
   display: block;
 }
 .spotted-badge {
-  bottom: 152px;
+  bottom: 112px;
   background: var(--coral-grad);
   text-shadow: 0 1.5px 0 var(--heart-stroke);
+}
+.hud.eating .spotted-badge {
+  bottom: 152px;
 }
 
 /* ---------------- Eating prompt (bottom-centre, frameless) ---------------- */
@@ -596,6 +638,7 @@ kbd {
   position: absolute;
   left: 50%;
   bottom: 20px;
+  z-index: 10;
   transform: translateX(-50%) translateY(14px);
   display: flex;
   flex-direction: column;
