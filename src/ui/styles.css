@@ -1698,8 +1698,15 @@ h2.cozy-title {
   letter-spacing: 0.5px;
   padding: 12px 28px 13px;
   cursor: progress;
-  filter: saturate(0.45) brightness(0.98);
   transform: none;
+  /* Session 15: unmistakably locked while the .glb models load — grey, faded, unclickable */
+  pointer-events: none;
+  background: linear-gradient(180deg, #c9cdc4, #a9ada4);
+  -webkit-text-stroke-color: #7d8178;
+  filter: saturate(0.2);
+  opacity: 0.7;
+  box-shadow: none;
+  animation: none;
 }
 .btn-row {
   display: flex;

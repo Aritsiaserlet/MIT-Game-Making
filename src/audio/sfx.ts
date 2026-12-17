@@ -1071,6 +1071,14 @@ class Sfx {
     for (let i = 0; i < 2; i++) this.tone(900, 0.07, 'square', 0.08, 1300, 0.25 + i * 0.1);
   }
 
+  /** Session 15: the oversized bat cutting the air — a fast, heavy "WHOOSH" the instant you click. */
+  batSwing(): void {
+    const r = 0.94 + Math.random() * 0.12;
+    this.noiseV({ dur: 0.14, vol: 0.32, type: 'bandpass', freq: 380 * r, freqTo: 2200 * r, q: 1.3, attack: 0.02 });
+    this.noiseV({ dur: 0.1, vol: 0.12, type: 'highpass', freq: 3000 * r, q: 0.6, delay: 0.03, attack: 0.02 });
+    this.voice({ freq: 160 * r, slideTo: 90, dur: 0.1, type: 'sine', vol: 0.08, delay: 0.02 });
+  }
+
   whiff(): void {
     this.noise(0.08, 0.12, 'bandpass', 2500, 1.5);
   }

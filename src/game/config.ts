@@ -22,7 +22,7 @@ export const CONFIG = {
 
   run: {
     /** How many whole cabbages' worth of bites fill the Evolution Bar (Phase 1). */
-    cabbagesToEvolve: 9,
+    cabbagesToEvolve: 5, // Session 15: 9 -> 5, reach the butterfly sooner
     /** Victory time bonus: (parTime - elapsed) * timeBonusPerSecond, never negative. */
     parTime: 420,
     timeBonusPerSecond: 5,
@@ -57,7 +57,7 @@ export const CONFIG = {
   cabbage: {
     radius: 0.7,
     /** Left-clicks needed to fully eat one cabbage (caterpillar). */
-    bitesToEat: 8,
+    bitesToEat: 4, // Session 15: 8 -> 4 clicks per cabbage
     scorePerBite: 10,
     scoreFullBonus: 50,
     /** Minimum time between registered chomps (keeps mashing fair). */
@@ -151,10 +151,10 @@ export const CONFIG = {
   qte: {
     /** ▶ Session 8: a touch more forgiving — ~14-16 frantic presses inside ~5.8 s. */
     duration: 5.8,
-    /** Gauge fill per Spacebar press (gauge is 0..1) — 14 presses with no decay, ~15 at a normal mash rate. */
-    fillPerPress: 0.075,
-    /** Gauge drain per second (gentler, so a brief pause doesn't undo your progress). */
-    decayPerSec: 0.05,
+    /** Gauge fill per Spacebar press (gauge is 0..1). ▶ Session 15: 0.075 -> 0.15, ~7 presses to break free. */
+    fillPerPress: 0.15,
+    /** Gauge drain per second (gentler, so a brief pause doesn't undo your progress). ▶ Session 15: 0.05 -> 0.04. */
+    decayPerSec: 0.04,
     knockback: 3.2,
     /**
      * ▶ Session 11: grace period after getting out of the beak — every other chicken and the farmer ignore you
@@ -223,8 +223,12 @@ export const CONFIG = {
     speed: 7.6,
     backSpeed: 4.1,
     turnSpeed: 5.2,
-    /** Throttle response (higher = reaches top speed / stops sooner). Was 6. */
-    accel: 9,
+    /** Throttle response (higher = reaches top speed sooner). ▶ Session 15: 9 -> 12 (camera-relative flight). */
+    accel: 12,
+    /** ▶ Session 15: braking response when no key is held (higher = stops sooner, no sliding). */
+    brake: 16,
+    /** ▶ Session 15: how fast the head turns to face the flight direction. */
+    faceTurn: 12,
     /** Turn-input smoothing (higher = changes direction sooner). Was 12. */
     turnResponse: 18,
     hoverHeight: 1.1,
@@ -235,8 +239,8 @@ export const CONFIG = {
      * (was chicken.grabRange = 0.8). Smaller = grazes don't kill, it has to really connect.
      */
     contactRange: 0.6,
-    /** Cabbage bites per chomp (so ~3 clicks finish a cabbage). */
-    bitesPerChomp: 3,
+    /** Cabbage bites per chomp. ▶ Session 15: 3 -> 2 with bitesToEat 4, so exactly 2 clicks finish a cabbage (was 3). */
+    bitesPerChomp: 2,
     eatRange: 0.9,
     /** Eaten cabbages regrow after this many seconds (no softlocks). */
     regrowTime: 7,
@@ -246,12 +250,12 @@ export const CONFIG = {
      * chicken from bat range never bumps into its hitbox.
      */
     cureRange: 2.5,
-    cureCooldown: 0.4,
+    cureCooldown: 0.25, // Session 15: 0.4 -> 0.25
     /** ▶ Weapon hits needed to free ONE mind-controlled chicken (shown as pips over its head). */
     chickenHitsToCure: 3,
-    /** Hitstop / camera shake on a weapon hit that doesn't finish the chicken yet. */
-    hitStop: 0.07,
-    hitShake: 0.13,
+    /** Hitstop / camera shake on every connecting weapon hit. */
+    hitStop: 0.06, // Session 15: 0.07 -> 0.06, on every connecting swing
+    hitShake: 0.18, // Session 15: 0.13 -> 0.18
     /** Knockback speed (units/s, decays fast) and stagger time after each weapon hit. */
     hitKnockback: 16,
     hitStagger: 0.5,
@@ -300,9 +304,9 @@ export const CONFIG = {
       smashAngle: 1.95,
       /** Sideways tilt (rad, rotation.z) for a bit of a diagonal chop. */
       roll: -0.2,
-      /** Timeline (s): pop + wind-up -> smash -> hold + shrink. Total ≈ 0.35 s. */
-      popTime: 0.08,
-      smashTime: 0.12,
+      /** Timeline (s): pop + wind-up -> smash -> hold + shrink. ▶ Session 15: 0.08/0.12 -> 0.03/0.07, hit lands 0.1 s after the click (total 0.25 s). */
+      popTime: 0.03,
+      smashTime: 0.07,
       holdTime: 0.05,
       shrinkTime: 0.1,
       /** Pop scale overshoot (0 -> popOvershoot -> 1). */

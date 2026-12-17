@@ -126,8 +126,11 @@ export class Menus {
    */
   setLoading(progress: number | null): void {
     const loading = progress !== null;
+    // Session 15: clearly locked while loading — disabled, greyed out, no pointer events, reads "LOADING..."
     this.playBtn.disabled = loading;
     this.playBtn.classList.toggle('loading', loading);
+    this.playBtn.setAttribute('aria-disabled', String(loading));
+    this.playBtn.textContent = loading ? 'LOADING...' : 'PLAY';
     this.load.classList.toggle('done', !loading);
     if (!loading) return;
     const pct = Math.max(0, Math.min(100, Math.floor(progress * 100)));

@@ -886,10 +886,11 @@ export class Game {
     this.biteCd -= dt;
     this.cureCd -= dt;
 
-    if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input)) this.onFlutterDodge();
+    // Session 15: camera-relative flight + dodge (WASD = screen directions)
+    if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input, this.camYaw)) this.onFlutterDodge();
     // Session 13: WASD has priority over feeding — cancel the feeding dive instantly so the butterfly flies off
     if (this.moveHeld()) this.fly.cancelFeed();
-    this.fly.move(dt, this.input);
+    this.fly.move(dt, this.input, this.camYaw);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.fly.pos, B.radius, o.pos, o.r);
     this.emitGoldTrail(dt);
     if (this.fly.dodging) this.emitDodgeDust();
@@ -1141,7 +1142,7 @@ export class Game {
     this.swingTarget = target;
     // no new swing until this one has shrunk away
     this.cureCd = Math.max(target ? CONFIG.butterfly.cureCooldown : 0, ButterflyPlayer.swingDuration());
-    sfx.whiff();
+    sfx.batSwing(); // Session 15: instant heavy "whoosh" on every click
   }
 
   private resolveBatImpact(): void {
@@ -1154,7 +1155,6 @@ export class Game {
     }
     // whiffed (no chicken / it got away): show the swing, keep the charge
     const tip = this.fly.batTip(this.tmpV);
-    sfx.whiff();
     this.addShake(0.04);
     this.effects.wave(tip, { color: 0xfff6c8, from: 0.1, to: 0.9, life: 0.18, billboard: true, opacity: 0.5 });
     this.particles.burst(tip, { count: 6, color: 0xffe680, speed: 2, up: 1, size: 0.05, life: 0.35, gravity: 3 });
@@ -1167,6 +1167,17 @@ export class Game {
     this.run.weaponCharges--;
     // BONK! — heavy thwack + ground shock ring on every connecting swing
     sfx.bonk();
+    // Session 15: impact on EVERY connecting hit (incl. the one that cures): hitstop, shake, shock ring,
+    // feathers and star sparkles at the point of contact
+    this.hitStop(B.hitStop);
+    this.addShake(B.hitShake);
+    const hit = this.fly.batTip(this.tmpV2);
+    hit.y = Math.max(0.5, Math.min(1.3, hit.y));
+    this.effects.wave(hit, { color: 0xffffff, from: 0.15, to: 1.5, life: 0.18, billboard: true, opacity: 0.85 });
+    this.effects.wave(hit, { color: 0xfff1a0, from: 0.1, to: 0.7, life: 0.12, billboard: true, disc: true, opacity: 0.7 });
+    this.particles.burst(hit, { count: 9, color: 0xf6efe2, speed: 3, up: 2.8, size: 0.08, life: 0.9, gravity: 2.5, drag: 1.6 }); // feathers
+    this.particles.burst(hit, { count: 10, color: 0xffe680, speed: 4.5, up: 2.4, size: 0.05, life: 0.45, gravity: 4 }); // stars
+    this.particles.burst(hit, { count: 6, color: 0xffffff, speed: 5.5, up: 1.6, size: 0.035, life: 0.3, gravity: 3 }); // sparks
     const shockY = 0.06;
     this.effects.wave(this.tmpV.set(ch.pos.x, shockY, ch.pos.z), { color: 0xffe680, from: 0.3, to: 2.2, life: 0.35 });
     this.effects.wave(this.tmpV.set(ch.pos.x, 1.2, ch.pos.z), { color: 0xffffff, from: 0.2, to: 1.6, life: 0.22, billboard: true });
@@ -1177,8 +1188,6 @@ export class Game {
     }
     this.run.score += 20;
     sfx.zap();
-    this.hitStop(B.hitStop);
-    this.addShake(B.hitShake);
     const at = this.tmpV.set(ch.pos.x, 0.9, ch.pos.z);
     this.particles.burst(at, { count: 10, color: 0xffffff, speed: 3.5, up: 2.5, size: 0.06, life: 0.45, gravity: 5 });
     this.particles.burst(at, { count: 8, color: 0xb04cff, speed: 4, up: 2, size: 0.07, life: 0.5, gravity: 5 });
@@ -1905,7 +1914,9 @@ export class Game {
     const C = CONFIG.camera;
     const s = this.run.stage;
     if (s === 1) this.followCamera(dt, this.cat.pos, this.cat.yaw, C.distance, C.height, C.lookAhead, 0.4);
-    else if (s === 2) this.followCamera(dt, this.fly.pos, this.fly.yaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
+    // Session 15: the Phase 2 camera keeps its heading (only follows the position), so W/A/S/D always map to
+    // the same screen directions — following the butterfly's yaw would make A/D fly in circles
+    else if (s === 2) this.followCamera(dt, this.fly.pos, this.camYaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
     else this.followCamera(dt, this.human.pos, this.human.yaw, C.humanDistance, C.humanHeight, 2.4, 1.2);
   }
 

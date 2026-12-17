@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createBatWeapon, createButterfly, type BatModel, type ButterflyModel } from '../assets/modelFactory';
 import { CONFIG } from '../game/config';
-import { clamp, wrapAngle, yawTo, type P2 } from '../game/collision';
+import { clamp, dampAngle, wrapAngle, yawTo, type P2 } from '../game/collision';
 import type { Input } from '../game/input';
 
 /** Soft round glow texture shared by every aura sprite. */
@@ -47,6 +47,9 @@ export class ButterflyPlayer {
   /** Set by cinematics: Game drives the transform directly. */
   scripted = false;
   private push: P2 = { x: 0, z: 0 };
+  /** Session 15: world-space flight velocity (camera-relative controls). */
+  private readonly vel: P2 = { x: 0, z: 0 };
+  private readonly wish: P2 = { x: 0, z: 0 };
   private turn = 0;
   private chomp = 0;
   /** Feeding envelope 0..1 (held while chomping, eases out after the last bite). */
@@ -94,6 +97,8 @@ export class ButterflyPlayer {
     this.speed = 0;
     this.invuln = 0;
     this.push = { x: 0, z: 0 };
+    this.vel.x = this.vel.z = 0;
+    this.turn = 0;
     this.swingT = -1;
     this.impactFired = false;
     this.impactPending = false;
@@ -111,19 +116,24 @@ export class ButterflyPlayer {
     this.model.root.scale.setScalar(CONFIG.butterfly.scale);
   }
 
-  move(dt: number, input: Input): void {
+  /**
+   * Session 15: camera-relative flight. W/A/S/D fly up/left/down/right *on screen* (relative to `camYaw`),
+   * diagonals blend; the body smoothly turns its head toward the travel direction and brakes fast on release.
+   */
+  move(dt: number, input: Input, camYaw: number): void {
     const B = CONFIG.butterfly;
-    let turn = 0;
-    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) turn += 1;
-    if (input.isDown('KeyD') || input.isDown('ArrowRight')) turn -= 1;
-    let fwd = 0;
-    if (input.isDown('KeyW') || input.isDown('ArrowUp')) fwd += 1;
-    if (input.isDown('KeyS') || input.isDown('ArrowDown')) fwd -= 1;
-    // smoothed turning for a gliding feel
-    this.turn += (turn - this.turn) * (1 - Math.exp(-B.turnResponse * dt));
-    this.yaw += this.turn * B.turnSpeed * dt;
-    const target = fwd > 0 ? B.speed : fwd < 0 ? -B.backSpeed : 0;
-    this.speed += (target - this.speed) * (1 - Math.exp(-B.accel * dt));
+    const wish = this.wishDir(input, camYaw);
+    const moving = wish.x !== 0 || wish.z !== 0;
+    // snappy accel, even snappier braking (no ice-skating)
+    const k = 1 - Math.exp(-(moving ? B.accel : B.brake) * dt);
+    this.vel.x += (wish.x * B.speed - this.vel.x) * k;
+    this.vel.z += (wish.z * B.speed - this.vel.z) * k;
+    this.speed = Math.hypot(this.vel.x, this.vel.z);
+    // face the flight direction (smooth); `turn` = normalised yaw rate, drives the bank + wing tilt
+    const prevYaw = this.yaw;
+    if (this.speed > 0.4) this.yaw = dampAngle(this.yaw, Math.atan2(this.vel.x, this.vel.z), B.faceTurn, dt);
+    const rate = dt > 0 ? wrapAngle(this.yaw - prevYaw) / dt : 0;
+    this.turn += (clamp(rate / B.turnSpeed, -1, 1) - this.turn) * (1 - Math.exp(-B.turnResponse * dt));
     // Flutter Dodge dash: fast burst that eases out
     this.dodgeCd = Math.max(0, this.dodgeCd - dt);
     let dvx = 0;
@@ -136,14 +146,38 @@ export class ButterflyPlayer {
       dvz = this.dodgeDir.z * v;
       this.dodgeT = Math.max(0, this.dodgeT - dt);
     }
-    this.pos.x += Math.sin(this.yaw) * this.speed * dt + this.push.x * dt + dvx * dt;
-    this.pos.z += Math.cos(this.yaw) * this.speed * dt + this.push.z * dt + dvz * dt;
+    this.pos.x += this.vel.x * dt + this.push.x * dt + dvx * dt;
+    this.pos.z += this.vel.z * dt + this.push.z * dt + dvz * dt;
     const decay = Math.exp(-5 * dt);
     this.push.x *= decay;
     this.push.z *= decay;
     const lim = CONFIG.world.halfSize - 0.6;
     this.pos.x = clamp(this.pos.x, -lim, lim);
     this.pos.z = clamp(this.pos.z, -lim, lim);
+  }
+
+  /** Unit world-space direction of the held W/A/S/D (screen-relative to `camYaw`), or (0, 0). */
+  private wishDir(input: Input, camYaw: number): P2 {
+    let f = 0;
+    let side = 0;
+    if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 1;
+    if (input.isDown('KeyS') || input.isDown('ArrowDown')) f -= 1;
+    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) side += 1;
+    if (input.isDown('KeyD') || input.isDown('ArrowRight')) side -= 1;
+    const out = this.wish;
+    if (f === 0 && side === 0) {
+      out.x = out.z = 0;
+      return out;
+    }
+    const s = Math.sin(camYaw);
+    const c = Math.cos(camYaw);
+    // forward = (sin, cos); left = (cos, -sin)
+    const x = s * f + c * side;
+    const z = c * f - s * side;
+    const l = Math.hypot(x, z) || 1;
+    out.x = x / l;
+    out.z = z / l;
+    return out;
   }
 
   /** True while the dodge dash is in motion. */
@@ -160,24 +194,17 @@ export class ButterflyPlayer {
    * Spacebar Flutter Dodge toward the held WASD direction (W fwd, S back, A left, D right, combos blend;
    * nothing held = forward). Grants i-frames. Returns false while on cooldown.
    */
-  tryDodge(input: Input): boolean {
+  tryDodge(input: Input, camYaw: number): boolean {
     const D = CONFIG.butterfly.dodge;
     if (this.dodgeCd > 0 || this.scripted) return false;
-    let f = 0;
-    let side = 0;
-    if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 1;
-    if (input.isDown('KeyS') || input.isDown('ArrowDown')) f -= 1;
-    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) side += 1;
-    if (input.isDown('KeyD') || input.isDown('ArrowRight')) side -= 1;
-    if (f === 0 && side === 0) f = 1;
-    const s = Math.sin(this.yaw);
-    const c = Math.cos(this.yaw);
-    // forward = (sin, cos); left = (cos, -sin)
-    let x = s * f + c * side;
-    let z = c * f - s * side;
-    const l = Math.hypot(x, z) || 1;
-    x /= l;
-    z /= l;
+    // Session 15: dash toward the held screen direction (same mapping as flight); nothing held = facing
+    const w = this.wishDir(input, camYaw);
+    let x = w.x;
+    let z = w.z;
+    if (x === 0 && z === 0) {
+      x = Math.sin(this.yaw);
+      z = Math.cos(this.yaw);
+    }
     this.dodgeDir.x = x;
     this.dodgeDir.z = z;
     this.dodgeT = D.duration;
