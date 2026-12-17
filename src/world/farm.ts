@@ -107,9 +107,10 @@ export function buildFarm(): Farm {
   }
   groundGeo = groundGeo.toNonIndexed();
   groundGeo.computeVertexNormals();
-  const grassA = new THREE.Color(0x9fd468);
-  const grassB = new THREE.Color(0x86c454);
-  const grassHi = new THREE.Color(0xb8e07c);
+  // Session 11: fresher, more saturated greens with a wider light/dark spread for depth
+  const grassA = new THREE.Color(0x8fd14c);
+  const grassB = new THREE.Color(0x63b23a);
+  const grassHi = new THREE.Color(0xb4e36a);
   paintFaces(groundGeo, (x, y, z, c) => {
     c.copy(grassA).lerp(grassB, (hash2(x * 0.7, z * 0.7) + 1) * 0.5);
     c.lerp(grassHi, Math.min(0.6, Math.max(0, y) * 0.08)); // sunlit hilltops are paler
@@ -131,8 +132,9 @@ export function buildFarm(): Farm {
   }
   soilGeo = soilGeo.toNonIndexed();
   soilGeo.computeVertexNormals();
-  const soilA = new THREE.Color(0xc0905a);
-  const soilB = new THREE.Color(0xa97a48);
+  // Session 11: deeper warm brown so the green caterpillar / cabbages and white chickens pop off the field
+  const soilA = new THREE.Color(0xa26c3c);
+  const soilB = new THREE.Color(0x8a5a32);
   paintFaces(soilGeo, (x, _y, z, c) => c.copy(soilA).lerp(soilB, (hash2(x * 1.3, z * 1.3) + 1) * 0.5));
   const soil = new THREE.Mesh(soilGeo, faceted());
   soil.receiveShadow = true;

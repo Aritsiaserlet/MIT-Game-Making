@@ -138,6 +138,10 @@ export class HumanPlayer {
     m.armR.rotation.x = guard - r * 0.45 - s * 0.25 + bounce * 1.2;
     m.armL.position.z = l * 0.4;
     m.armR.position.z = r * 0.4;
+    // GLB rig: elbows tucked so the fists sit up by the chin; a jab snaps the elbow straight
+    const tuck = 1.12 - run * 0.15 + bounce * 0.8;
+    if (m.elbowL) m.elbowL.rotation.x = tuck * (1 - l) + 0.08 + Math.max(0, s) * 0.2 * run;
+    if (m.elbowR) m.elbowR.rotation.x = tuck * (1 - r) + 0.08 + Math.max(0, -s) * 0.2 * run;
     m.torso.rotation.y = (r - l) * 0.6 - s * 0.12;
     m.torso.rotation.x = run * 0.18 + jab * 0.2 - this.hurtT * 0.35;
     m.torso.rotation.z = shift * 0.05 + (r - l) * 0.06;
@@ -152,6 +156,7 @@ export class HumanPlayer {
       m.armL.rotation.x = -2.9 + Math.sin(t * 12) * 0.25;
       m.armR.rotation.x = -2.9 - Math.sin(t * 12) * 0.25;
       m.armL.position.z = m.armR.position.z = 0;
+      if (m.elbowL && m.elbowR) m.elbowL.rotation.x = m.elbowR.rotation.x = 0.35 + Math.sin(t * 12) * 0.2;
       m.torso.rotation.set(-0.12 * hop, Math.sin(t * 3) * 0.15, Math.sin(t * 6) * 0.06);
       m.head.rotation.set(-0.35, 0, 0);
       m.legL.rotation.x = m.legR.rotation.x = -0.35 * (1 - hop);

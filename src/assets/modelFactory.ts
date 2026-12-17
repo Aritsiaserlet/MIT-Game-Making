@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BoneDriver, findNode, hangDownDriver, instantiate, ownMaterials, posIn, type AnimState, type GlbInstance } from './glbModels';
+import { BoneDriver, findNode, hangDownDriver, hingeAxis, instantiate, ownMaterials, posIn, type AnimState, type GlbInstance } from './glbModels';
 
 /**
  * Procedural low-poly model factory.
@@ -105,12 +105,12 @@ export function enableShadows(obj: THREE.Object3D, cast = true, receive = false)
 export const PALETTE = {
   grass: 0x8cc63f,
   grassDark: 0x6fa83a,
-  dirt: 0x9a6a3f,
-  dirtDark: 0x7d5232,
+  dirt: 0x8c5b34,
+  dirtDark: 0x6e4528,
   path: 0xc9a46a,
-  cabbageOuter: 0x5fa83a,
-  cabbageInner: 0xa8dc6a,
-  cabbageCore: 0xd4f09a,
+  cabbageOuter: 0x4fa52e,
+  cabbageInner: 0x8fd14e,
+  cabbageCore: 0xbde873,
   wood: 0xa0703f,
   woodDark: 0x7a5230,
   cream: 0xfff4dc,
@@ -378,6 +378,9 @@ export interface FarmerModel {
   legR: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
+  /** GLB only: elbow bend proxies (rotation.x, + = forearm forward/up). */
+  elbowL?: THREE.Group;
+  elbowR?: THREE.Group;
   /** Spray origin at the tip of the sprayer wand. */
   nozzle: THREE.Object3D;
   /** Glowing red AI visor (Boss Mode only). */
@@ -654,6 +657,9 @@ export interface HumanModel {
   legR: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
+  /** GLB only: elbow bend proxies (rotation.x, + = forearm forward/up). */
+  elbowL?: THREE.Group;
+  elbowR?: THREE.Group;
 }
 
 export function createHuman(): HumanModel {
@@ -971,7 +977,8 @@ export function createCarrotBox(): THREE.Group {
   return g;
 }
 
-const TREE_GREENS = [0x5fae3e, 0x74c04a, 0x4f9a35, 0x86c95a, 0x3f8a3a, 0x9ad06a];
+// Session 11: vivid light-to-deep greens so the tree line has depth instead of one flat tone
+const TREE_GREENS = [0x55b03a, 0x74c943, 0x3f9a30, 0x8fd457, 0x2f8a34, 0xa3dc66];
 
 /** Low-poly trees in three silhouettes (round, tall pine, bushy cluster) and several greens. */
 export function createTree(seed: number): THREE.Group {
@@ -1048,7 +1055,7 @@ export function createBarn(): THREE.Group {
 let cloudMaterial: THREE.MeshStandardMaterial | null = null;
 /** Clouds ignore fog (they're far away but should stay bright white against the blue). */
 function cloudMat(): THREE.MeshStandardMaterial {
-  cloudMaterial ??= new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xc8d2dc, emissiveIntensity: 0.55, roughness: 1, metalness: 0, flatShading: true, fog: false });
+  cloudMaterial ??= new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe4ecf4, emissiveIntensity: 0.6, roughness: 1, metalness: 0, flatShading: true, fog: false });
   return cloudMaterial;
 }
 
@@ -1213,6 +1220,17 @@ function glbChicken(): ChickenModel | null {
   };
   const wL = at('LeftArm', bodyPivot, new THREE.Vector3(0.44, 0.85, 0));
   const wR = at('RightArm', bodyPivot, new THREE.Vector3(-0.44, 0.85, 0));
+  // ▶ Session 11: the Tripo chicken is rigged in an A/T-pose with its wings (mixamorig:LeftArm / RightArm)
+  // sticking straight out. Re-base both wing drivers on a folded pose: the shoulder→hand chain is swung
+  // CHICKEN_WING_FOLD of the way down to hang along the body, so wingL/R.rotation.z = 0 now means "tucked in"
+  // and the existing flap values lift them out from there. Tweak the fold if the wings clip into the body.
+  const CHICKEN_WING_FOLD = 0.8;
+  const fold = (w: typeof wL, hand: string) => {
+    const h = bone(inst, hand);
+    if (w.d && h) w.d = hangDownDriver(inst.root, w.d.bone, h, CHICKEN_WING_FOLD);
+  };
+  fold(wL, 'LeftHand');
+  fold(wR, 'RightHand');
   const lL = at('LeftUpLeg', root, new THREE.Vector3(0.17, 0.42, 0));
   const lR = at('RightUpLeg', root, new THREE.Vector3(-0.17, 0.42, 0));
   const headD = headBone ? new BoneDriver(headBone, inst.root) : null;
@@ -1245,6 +1263,8 @@ interface HumanoidRig {
   legR: THREE.Group;
   armL: THREE.Group;
   armR: THREE.Group;
+  elbowL: THREE.Group;
+  elbowR: THREE.Group;
   inst: GlbInstance;
   /** Arm length (shoulder → hand) and head size in game units, for attaching props. */
   armLen: number;
@@ -1294,14 +1314,37 @@ function glbHumanoid(key: 'farmer' | 'human', torsoY: number): HumanoidRig | nul
   const spineD = spine ? new BoneDriver(spine, inst.root) : null;
   const headD = head.b ? new BoneDriver(head.b, inst.root) : null;
 
+  // Session 11: elbow + knee hinges, so arms and legs bend instead of swinging like stiff sticks
+  // (the files ship no animation clips — see MODEL_SPECS — so this procedural rig *is* the animation).
+  const FWD = new THREE.Vector3(0, 0, 1);
+  const BACK = new THREE.Vector3(0, 0, -1);
+  const hinge = (suffix: string, endSuffix: string, toward: THREE.Vector3) => {
+    const b = bone(inst, suffix);
+    const e = bone(inst, endSuffix);
+    return b && e ? { d: new BoneDriver(b, inst.root), axis: hingeAxis(inst.root, b, e, toward) } : null;
+  };
+  const elbowLH = hinge('LeftForeArm', 'LeftHand', FWD);
+  const elbowRH = hinge('RightForeArm', 'RightHand', FWD);
+  const kneeLH = hinge('LeftLeg', 'LeftFoot', BACK);
+  const kneeRH = hinge('RightLeg', 'RightFoot', BACK);
+  const elbowL = proxy(armL.g);
+  const elbowR = proxy(armR.g);
+  elbowL.rotation.x = elbowR.rotation.x = 0.3; // relaxed, slightly bent at rest
+  // knees follow the stride automatically: most bend on the trailing leg (toe-off), a little on the leading one
+  const knee = (legRot: number) => 0.1 + Math.max(0, legRot) * 0.9 + Math.max(0, -legRot) * 0.35;
+
   const rig = makeRig(
     inst,
     () => {
       legLD?.apply(legL.g.rotation);
       legRD?.apply(legR.g.rotation);
+      kneeLH?.d.applyAxis(kneeLH.axis, knee(legL.g.rotation.x));
+      kneeRH?.d.applyAxis(kneeRH.axis, knee(legR.g.rotation.x));
       spineD?.apply(torso.rotation);
       armLD?.apply(armL.g.rotation);
       armRD?.apply(armR.g.rotation);
+      elbowLH?.d.applyAxis(elbowLH.axis, elbowL.rotation.x);
+      elbowRH?.d.applyAxis(elbowRH.axis, elbowR.rotation.x);
       headD?.apply(head.g.rotation);
     },
     () => {
@@ -1311,7 +1354,7 @@ function glbHumanoid(key: 'farmer' | 'human', torsoY: number): HumanoidRig | nul
   );
   rig.update(0);
   const headTop = h - (head.b ? posIn(inst.root, head.b).y : h * 0.82);
-  return { root, torso, head: head.g, legL: legL.g, legR: legR.g, armL: armL.g, armR: armR.g, inst, armLen, headTop, rig };
+  return { root, torso, head: head.g, legL: legL.g, legR: legR.g, armL: armL.g, armR: armR.g, elbowL, elbowR, inst, armLen, headTop, rig };
 }
 
 /** AI Farmer (Phase 1-2) and Boss (Phase 3, scaled by the Boss class). */
@@ -1319,6 +1362,7 @@ function glbFarmer(): FarmerModel | null {
   const hr = glbHumanoid('farmer', 1.25);
   if (!hr) return null;
   hr.armR.rotation.x = -1.1; // holding the wand forward
+  hr.elbowR.rotation.x = 0; // straight wand arm: the wand hangs off the arm proxy, so the elbow stays locked
   const { wand, nozzle } = createSprayWand();
   wand.position.set(0, -hr.armLen, 0);
   hr.armR.add(wand);
@@ -1328,16 +1372,16 @@ function glbFarmer(): FarmerModel | null {
   visor.scale.set(k * 0.7, k * 0.6, k * 0.6);
   visor.position.set(0, hr.headTop * 0.22, hr.headTop * 0.45);
   hr.head.add(visor);
-  const { root, torso, head, legL, legR, armL, armR, rig } = hr;
-  return { root, torso, head, legL, legR, armL, armR, nozzle, visor, rig };
+  const { root, torso, head, legL, legR, armL, armR, elbowL, elbowR, rig } = hr;
+  return { root, torso, head, legL, legR, armL, armR, elbowL, elbowR, nozzle, visor, rig };
 }
 
 /** Phase 3 player: `public/models/Player.glb` (MODEL_SPECS.human). */
 function glbHuman(): HumanModel | null {
   const hr = glbHumanoid('human', 0.85);
   if (!hr) return null;
-  const { root, torso, head, legL, legR, armL, armR, rig } = hr;
-  return { root, torso, head, legL, legR, armL, armR, rig };
+  const { root, torso, head, legL, legR, armL, armR, elbowL, elbowR, rig } = hr;
+  return { root, torso, head, legL, legR, armL, armR, elbowL, elbowR, rig };
 }
 
 /** Cabbage (only if `cabbage` is added to MODEL_SPECS); the eaten stump stays procedural. */

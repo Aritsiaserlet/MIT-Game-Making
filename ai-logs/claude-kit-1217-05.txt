@@ -1,0 +1,1363 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> # Session 11 (Final Polish): แก้ Animation .glb ของคน/ชาวนา + หุบปีกไก่ลง +       
+  ปรับแสงภาพให้สดคม + ไก่สตั้นนานขึ้น/Grace Period + Loading Bar + README.md           
+                                                                                
+  ## เป้าหมาย                                                                    
+  เก็บงานรอบสุดท้ายก่อน build ขึ้น itch.io: แก้ Animation ในไฟล์ `.glb`                 
+  ของคนและชาวนาให้เล่นได้จริง, หุบแขน/ปีกไก่ลงจากท่า A-pose,                            
+  อัปเกรดแสงและโทนสีให้สดใสคมชัด, ปรับจังหวะหนีหลังหลุด QTE เฟส 1, เพิ่ม Loading Progress, 
+  และสร้าง `README.md` หน้า Repo (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                            
+                                                                                
+  ## สิ่งที่ต้องทำ                                                                   
+                                                                                
+  ### 1. แก้ Animation ของร่างคน (Human) และชาวนา (Farmer) + หุบปีกไก่ลง             
+  (ห้ามแตะหนอน!)                                                                 
+  - **หนอน (`caterpillar`) ดีอยู่แล้ว ห้ามแก้ไข Animation ของหนอน**                   
+  - **แก้ Animation ร่างคน (Phase 3) และชาวนา (Phase 1-3):**                      
+    - ตรวจสอบสาเหตุที่ Animation ที่ติดมากับไฟล์ `.glb` ของร่างคน (และชาวนา)             
+  ยังไม่ถูกเล่นจริง (เช็กทั้ง `gltf.animations` ที่โหลดได้, การผูก `THREE.AnimationMixer`   
+  กับ root ของโมเดลหลัง `SkeletonUtils.clone`, การเรียก `action.play()`,           
+  และการเรียก `mixer.update(dt)` ทุกเฟรมใน game loop)                             
+    - บังคับให้เล่นคลิป Animation จริงที่อยู่ในไฟล์ `.glb` ให้เห็นชัดเจน (และอย่าให้โค้ด         
+  Procedural Rotation/Scale ไปขัดขวางหรือรีเซ็ตโครงกระดูกของ `AnimationMixer`) ถ้าใน  
+  `.glb` มีคลิปเดียว ให้เล่นคลิปนั้นตอนเคลื่อนที่/โจมตี และปรับ `timeScale`                   
+  ตามความเร็วเดิน/ต่อยให้ดูเป็นธรรมชาติ                                                
+  - **หุบแขน/ปีกของไก่ (`chicken.glb`) ลงมา:**                                     
+    - ตอนนี้ไก่ยังกางแขน/ปีกค้างเป็นท่า A-pose ให้สำรวจชื่อ Bone ของแขน/ปีกซ้ายขวาใน         
+  `chicken.glb` (เช่น `LeftArm`/`RightArm`, `UpperArm`, `Shoulder`               
+  หรือชื่อกระดูกที่ติดมากับ Rig) แล้วปรับมุมหมุนให้ **หุบแขน/ปีกลงมาแนบข้างลำตัวมากขึ้น**          
+  (ให้ดูเป็นไก่ธรรมชาติไม่กางแขนค้าง และยังกระพือเบาๆ ตอนวิ่ง/จิกได้)                        
+                                                                                
+  ### 2. เฟส 1 หลังหลุดจากไก่งับ (QTE): ไก่สตั้นนานขึ้น + ไม่โดนตัวอื่น Spotted ตอนหนี        
+  - ปรับเวลาสตั้นของไก่ตัวที่เพิ่งงับเราหลังหลุด QTE ให้นานขึ้นเป็น **`3.5-4.0 วินาที`** (ตั้งค่าใน  
+  `src/game/config.ts`)                                                         
+  - เพิ่ม **Grace Period (`2.5-3.0 วินาที`)** หลังหลุด QTE ที่ไก่ตัวอื่นทุกตัวและชาวนาจะ **ไม่ 
+  Spotted / ไม่ไล่ล่าผู้เล่น** เพื่อให้หนีไปหาที่หลบได้ทัน ไม่โดนไก่ตัวข้างๆ งับซ้ำทันที              
+  (ให้ตัวหนอนกระพริบเบาๆ ระหว่างช่วง Grace Period)                                   
+                                                                                
+  ### 3. อัปเกรด Visual & แสงให้สดคม มีมิติ ไม่ซีดขาว                                  
+  - **แก้ภาพฟุ้งขาว (Fog & Exposure):** ดันระยะ Fog ให้ไกลขึ้นและปรับเป็นสีฟ้าอ่อนใส        
+  (ไม่กลบความสดของแปลงผักและเนินเขา) พร้อมตั้ง `renderer.toneMapping =                
+  THREE.ACESFilmicToneMapping` และปรับ `toneMappingExposure` ราว `1.0-1.05`      
+  ไม่ให้สีโอเวอร์จนซีด                                                               
+  - **แสงแดดอุ่นตัดกับเงาเย็น (Warm Sun vs Cool Sky):**                              
+    - ปรับ `DirectionalLight` เป็นแสงแดดอุ่นสีทอง (`#FFE6B0`) เอียงมุมให้ทอดเงาสวยๆ     
+  และบีบขนาด Shadow Camera Frustum ให้ครอบพอดีกับบริเวณฟาร์มเพื่อให้เงาของกะหล่ำปลี หนอน   
+  ไก่ ชาวนา และรั้ว **คมชัดนุ่มนวล** (`PCFSoftShadowMap`)                             
+    - ลดความแรง `AmbientLight` / `HemisphereLight` ลงพอดีๆ (ฟ้าสีฟ้าสด `#7CC4FF`    
+  ตัดดินอุ่น `#6B4A30`) เพื่อให้ด้านมีแสงกับด้านเงามีคอนทราสต์ชัดขึ้น                           
+  - **ปรับโทนสีฉากให้สดใสขึ้น:**                                                     
+    - ท้องฟ้าเป็นสีฟ้าสดใสไล่เฉด (ไม่เทาซีด) + เมฆ Low-Poly สีขาวสะอาด                   
+    - ดินแปลงผักปรับเป็นสีน้ำตาลอุ่นเข้มขึ้นอีกนิด เพื่อให้ตัวหนอน กะหล่ำปลีสีเขียวสด และไก่สีขาว      
+  **เด้งเด่นออกมาจากพื้นทันที**                                                       
+    - หญ้าและต้นไม้รอบฟาร์มปรับเฉดเขียวให้สดใสมีมิติอ่อน-เข้ม                               
+                                                                                
+  ### 4. UI Polish + Loading Progress (สำหรับ itch.io และจอโปรเจกเตอร์)           
+  - **Loading Progress (`0-100%`):** แสดงแถบหรือเปอร์เซ็นต์โหลดโมเดล `.glb` บนหน้า   
+  Title Screen (เช่น `Loading 3D Farm... 75%`) ก่อนให้กดปุ่ม `PLAY` เพื่อไม่ให้ผู้เล่นบน    
+  itch.io คิดว่าเกมค้าง                                                            
+  - **หน้า Title Screen:** คงข้อความปุ่ม `Space` เป็น `Escape` ตามเดิม (ห้ามเพิ่มคำว่า    
+  Dodge) และเพิ่ม **พื้นหลังสีครีมโปร่งบางๆ (`backdrop-filter: blur`)**                 
+  รองหลังกล่องข้อความตรงกลางให้อ่านคมชัดบนจอโปรเจกเตอร์                                
+  - **เช็ก `Play Again / Restart`:** ตรวจสอบให้มั่นใจว่าการกดเล่นใหม่รีเซ็ต BGM          
+  (ไม่เล่นซ้อน), ไก่ 4 ตัว, ชาวนา, กะหล่ำปลี, เฟส และ UI สะอาด 100%                    
+                                                                                
+  ### 5. สร้างไฟล์ `README.md` หน้าโปรเจกต์                                         
+  - สร้าง `README.md` ที่อ่านง่ายและดูมืออาชีพ ระบุ:                                     
+    - ชื่อเกม **Save Me Plz** (ทีม Throne Room / team09 - AI Game Making 2026)     
+    - เรื่องย่อและการตีความธีม **Save The World** (3 Phases: Caterpillar ->          
+  Butterfly -> Human vs AI Farmer)                                              
+    - ปุ่มควบคุม (`WASD`, `Left-Click`, `Spacebar`)                                
+    - Tech Stack (`Vite`, `TypeScript`, `Three.js`, `Web Audio API`, `Tripo     
+  3D`)                                                                          
+    - วิธีรัน (`npm install`, `npm run dev`, `npm run build`)                      
+    - โครงสร้าง AI Logs (`ai-logs/`)                                             
+                                                                                
+  ## ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                      
+  - ห้ามแก้ไข Animation ของหนอน (`caterpillar`)                                   
+  - ห้ามเพิ่มระบบหรือปุ่มบังคับใหม่ (คงแค่ `WASD` + คลิกซ้าย + `Spacebar`)                  
+  - ห้ามทำให้ระบบเสียง 14 รายการ, โมเดล `.glb` ทั้งหมด (รวมถึง `scare.glb`), หรือ 3    
+  เฟสเดิมพัง                                                                      
+  - คงค่า `base: './'` ใน `vite.config.ts` ไว้เหมือนเดิม                            
+                                                                                
+  ## การตรวจเช็กก่อนจบงาน                                                         
+  1. รัน `npx tsc --noEmit` และ `npm run build` ต้องผ่าน 0 error                   
+  2. สรุปชัดเจนว่าเจอและแก้บั๊ก Animation ของ Human/Farmer ตรงไหน, ปรับชื่อ Bone         
+  อะไรของไก่เพื่อหุบปีก, ปรับแสงสีอะไรบ้าง และยืนยันว่า `README.md` + `dist/` พร้อมอัปขึ้น     
+  itch.io                                                                       
+  3. จบแล้วหยุดและเตือนให้ฉันรัน `/export ai-logs/claude-kit-1217-05.txt` ก่อนสั่ง       
+  commit และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)       
+
+  Searched for 3 patterns, listed 2 directories, ran 6 shell commands (ctrl+o to expand)
+
+● The Human/Farmer animation bug comes from the models themselves: farmer.glb,
+  Player.glb, chicken.glb and caterpillar.glb contain zero animation clips, so
+  only the procedural bone driver moves them, and I'm checking in a real browser
+  whether it works. I'm also folding the chicken's nearly level arms down
+  against its body. · summary
+
+  Searched for 2 patterns, ran 3 shell commands (ctrl+o to expand)
+
+● Bash(mkdir -p /c/tmp/rigcheck && cat > rigcheck.html <<'EOF'
+      <!doctype html><html><body style="margin:0"><div id="app"></div><script
+      type="module" src="/src/__rigche…)
+  ⎿        at async _createServer (file:///C:/Github/MIT-Game-Making/node_m
+     odules/vite/dist/node/chunks/node.js:26292:3)
+           at async CAC.<anonymous> (file:///C:/Github/MIT-Game-Making/node
+     … +4 lines (ctrl+o to expand)
+  ⎿  Created rigcheck.html +1
+      1 +<!doctype html><html><body style="margin:0"><div id="app"></div>
+        +<script type="module" src="/src/__rigcheck.ts"></script></body><
+        +/html>                                                          
+  ⎿  Created src\__rigcheck.ts +41
+       1 +import * as THREE from 'three';                                
+       2 +import { preloadModels } from './assets/glbModels';            
+       3 +import { Farmer } from './entities/farmer';                    
+       4 +import { HumanPlayer } from './entities/human';                
+       5 +import { Chicken } from './entities/chicken';                  
+       6 +import { setupLighting } from './world/lighting';              
+       7 +const q = new URLSearchParams(location.search);                
+       8 +const T = Number(q.get('t') ?? 0.5);                           
+       9 +void preloadModels().then(() => {                              
+      10 +  const r = new THREE.WebGLRenderer({ antialias: true, preserve
+         +DrawingBuffer: true });                                        
+      11 +  r.setSize(900, 500);                                         
+      12 +  r.shadowMap.enabled = true;                                  
+      13 +  r.toneMapping = THREE.ACESFilmicToneMapping;                 
+      14 +  document.getElementById('app')!.appendChild(r.domElement);   
+      15 +  const scene = new THREE.Scene();                             
+      16 +  scene.background = new THREE.Color(0x88bbee);                
+      17 +  setupLighting(scene);                                        
+      18 +  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40)
+         +, new THREE.MeshStandardMaterial({ color: 0x6b4a30 }));        
+      19 +  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true
+         +; scene.add(ground);                                           
+      20 +  const farmer = new Farmer([{ x: -2.5, z: 0 }, { x: -2.5, z: 3
+         +0 }]);                                                         
+      21 +  scene.add(farmer.object);                                    
+      22 +  const human = new HumanPlayer();                             
+      23 +  human.reset(0.5, 0, 0); human.object.visible = true; scene.ad
+         +d(human.object);                                               
+      24 +  const ch = new Chicken([{ x: 3, z: 0 }, { x: 3, z: 30 }]);   
+      25 +  ch.setActive(true); scene.add(ch.object);                    
+      26 +  const cam = new THREE.PerspectiveCamera(40, 900 / 500, 0.1, 1
+         +00);                                                           
+      27 +  const side = q.get('side') === '1';                          
+      28 +  cam.position.set(side ? 12 : 0.3, 2.5, side ? 2 : 11); cam.lo
+         +okAt(0.3, 1.2, 1);                                             
+      29 +  const tgt = { pos: { x: 100, z: 100 }, visible: false, grabba
+         +ble: false };                                                  
+      30 +  const input = { isDown: (k: string) => q.get('walk') === '1' 
+         +&& k === 'KeyW' } as never;                                    
+      31 +  const dt = 1 / 60;                                           
+      32 +  for (let i = 0; i < T * 60; i++) {                           
+      33 +    farmer.update(dt, tgt as never, []);                       
+      34 +    ch.update(dt, tgt as never, []);                           
+      35 +    human.move(dt, input, { x: 0.5, z: 50 });                  
+      36 +    if (q.get('punch') === '1' && i === Math.floor(T * 60) - 4)
+         + human.tryPunch();                                             
+      37 +    human.animate(dt);                                         
+      38 +  }                                                            
+      39 +  r.render(scene, cam);                                        
+      40 +  document.title = 'READY';                                    
+     … +1 line (ctrl+o to expand)
+
+  Read 1 file (ctrl+o to expand)
+
+● The user already has a dev server on port 5173, so I'll use that one for the
+  check page.
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Headless screenshot came out blank (probably the 30 MB of models hadn't
+  finished loading). Switching to driving Chrome over DevTools protocol so it
+  waits until the scene is ready.
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● The bone driving works, so the problem is a latent bug in ClipPlayer that
+  would never play a clip named something like "Take 001", plus stiff elbows on
+  the Human and Farmer; I'm adding a single-clip fallback and elbow bending
+  next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the chicken stun and grace-period code:
+
+  Ran 4 shell commands (ctrl+o to expand)
+
+● Now the edits. Config first:
+
+● Bash(python - <<'EOF'
+      p='src/game/config.ts'…)
+  ⎿  48:    graceTime: 2.8,
+     150:    escapeStunTime: 3.8,
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\game\config.ts
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Wrong block matched; moving it into qte.
+
+● Bash(python - <<'EOF'
+      p='src/game/config.ts'…)
+  ⎿  156-    /** Gauge drain per second (gentler, so a brief pause doesn't
+     undo your progress). */
+     157-    decayPerSec: 0.05,
+     … +9 lines (ctrl+o to expand)
+  ⎿  Updated src\game\config.ts +6 -6
+      40      invulnTime: 2,
+      41      /** Knockback strength when hit. */
+      42      knockback: 3.2,
+      43 -    /**                                                        
+      44 -     * ▶ Session 11: grace period after getting out of the beak
+         - — every other chicken and the farmer ignore you               
+      45 -     * (no SPOTTED, no chase) so a neighbouring chicken can't s
+         -natch you straight back. Spec: 2.5-3.0 s.                      
+      46 -     * The caterpillar glows / pulses softly while it lasts.   
+      47 -     */                                                        
+      48 -    graceTime: 2.8,                                            
+      43    },
+      44 
+      45    player: {
+     ...
+      156      /** Gauge drain per second (gentler, so a brief pause does
+           n't undo your progress). */
+      157      decayPerSec: 0.05,
+      158      knockback: 3.2,
+      159 +    /**                                                       
+      160 +     * ▶ Session 11: grace period after getting out of the bea
+          +k — every other chicken and the farmer ignore you             
+      161 +     * (no SPOTTED, no chase) so a neighbouring chicken can't 
+          +snatch you straight back. Spec: 2.5-3.0 s.                    
+      162 +     * The caterpillar glows / pulses softly while it lasts.  
+      163 +     */                                                       
+      164 +    graceTime: 2.8,                                           
+      165    },
+      166 
+      167    farmer: {
+
+● Now chicken stun duration + calm-down, and the farmer calm-down:
+
+● Bash(python - <<'EOF'
+      p='src/entities/chicken.ts'…)
+  ⎿  14:  | 'grabbing'
+     156:      this.state === 'grabbing' ||
+     166:    return this.state === 'chase' || this.state === 'windup' || th
+     … +8 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\chicken.ts +17 -3
+      106    private flipDur = 0;
+      107    private flip = 0;
+      108    private flipSlide: P2 = { x: 0, z: 0 };
+      109 +  /** Plain-stun length for the current stun (0 = CONFIG.chick
+          +en.stunTime). */                                              
+      110 +  private stunDur = 0;                                        
+      111    /** Happy hopping after being cured (seconds left). */
+      112    private joy = 0;
+      113    private hop = 0;
+     ...
+      398            this.model.head.rotation.z = Math.sin(this.timer * 8
+           ) * 0.4;
+      399            this.model.bodyPivot.rotation.z = Math.sin(this.time
+           r * 8) * 0.1;
+      400          }
+      399 -        if (this.timer > (this.flipDur > 0 ? this.flipDur : C.
+          -stunTime)) {                                                  
+      401 +        if (this.timer > (this.flipDur > 0 ? this.flipDur : th
+          +is.stunDur > 0 ? this.stunDur : C.stunTime)) {                
+      402            this.model.head.rotation.z = 0;
+      403            this.model.bodyPivot.rotation.z = 0;
+      404            this.model.legL.rotation.x = this.model.legR.rotatio
+           n.x = 0;
+      405            this.flipDur = 0;
+      406            this.flip = 0;
+      407 +          this.stunDur = 0;                                   
+      408            this.returnToRoute();
+      409          }
+      410          break;
+     ...
+      575      return null;
+      576    }
+      577 
+      575 -  /** Called when the player escapes the struggle. */         
+      576 -  stun(): void {                                              
+      578 +  /** Called when the player escapes the struggle. `duration` 
+          +overrides CONFIG.chicken.stunTime. */                         
+      579 +  stun(duration = 0): void {                                  
+      580      this.flipDur = 0;
+      581      this.staggerDur = 0;
+      582      this.flip = 0;
+      583 +    this.stunDur = duration;                                  
+      584      this.setState('stunned');
+      585    }
+      586 
+      587 +  /**                                                         
+      588 +   * Session 11 grace period: forget the player — any chicken 
+          +that is alerted / chasing / searching / winding up            
+      589 +   * goes back to its patrol (stunned, eating, dazed and cured
+          + chickens are left alone).                                    
+      590 +   */                                                         
+     … +13 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\farmer.ts +5
+      183      this.setState('idle');
+      184    }
+      185 
+      186 +  /** Session 11 grace period: stop pursuing / cancel a spray 
+          +and go back to the patrol sweep. */                           
+      187 +  calmDown(): void {                                          
+      188 +    if (this.state === 'pursue' || this.state === 'windup' || 
+          +this.state === 'spray' || this.state === 'cooldown') this.setS
+          +tate('patrol');                                               
+      189 +  }                                                           
+      190 +                                                              
+      191    /** Resume patrolling after a cinematic. */
+      192    resume(): void {
+      193      this.setState('patrol');
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the game loop: grace timer, target hiding, release logic.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'…)
+  ⎿  136:  animate(dt: number, time: number): void {
+     54:    this.flash = 0;
+     122:    this.flash = 0.18;
+     … +4 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\caterpillar.ts +18 -1
+      222      if (this.flash > 0) {
+      223        this.flash -= dt;
+      224        this.setFlash(this.flash > 0 ? 1 : 0);
+      225 +    } else if (this.grace > 0) {                              
+      226 +      // grace period: gentle warm glow pulsing ~3x a second (
+          +fades out with the last half second)                          
+      227 +      const k = (0.5 + 0.5 * Math.sin(time * 19)) * Math.min(1
+          +, this.grace * 2);                                            
+      228 +      this.setGlow(k);                                        
+      229 +      this.graceLit = true;                                   
+      230 +    } else if (this.graceLit) {                               
+      231 +      this.graceLit = false;                                  
+      232 +      this.setFlash(0);                                       
+      233      }
+      234      if (this.invuln > 0) this.invuln -= dt;
+      227 -    root.visible = !this.hiddenByScript && (this.invuln <= 0 |
+          -| Math.floor(this.invuln * 12) % 2 === 0);                    
+      235 +    const blinkOff = this.invuln > 0 && this.grace <= 0 && Mat
+          +h.floor(this.invuln * 12) % 2 !== 0;                          
+      236 +    root.visible = !this.hiddenByScript && !blinkOff;         
+      237    }
+      238 
+      239    /** Set by cinematics to keep the model hidden. */
+      240    hiddenByScript = false;
+      241 +  /** Set by the Game: seconds left of the post-QTE grace peri
+          +od (soft golden pulse, no hard blink). */                     
+      242 +  grace = 0;                                                  
+      243 +                                                              
+      244 +  private graceLit = false;                                   
+      245 +                                                              
+      246 +  private setGlow(v: number): void {                          
+      247 +    for (const m of this.model.materials) m.emissive.setRGB(v 
+          +* 0.55, v * 0.48, v * 0.22);                                  
+      248 +  }                                                           
+      249 
+      250    private setFlash(v: number): void {
+      251      for (const m of this.model.materials) m.emissive.setRGB(v
+           * 0.9, v * 0.15, v * 0.1);
+  ⎿  Updated src\game\loop.ts +20 -3
+      101    private trailAcc = 0;
+      102    private winBoomDone = false;
+      103    private qte = { fill: 0, time: 0, chicken: null as Chicken |
+            null, peckT: 0 };
+      104 +  /** Session 11: seconds left of the post-QTE grace period (o
+          +ther chickens + farmer ignore the caterpillar). */            
+      105 +  private graceT = 0;                                         
+      106    /** Distance crawled since the last caterpillar footstep sou
+           nd. */
+      107    private stepAcc = 0;
+      108    /** Cabbage in reach (Phase 1/2) / being eaten in close-up m
+           ode. */
+     ...
+      231      this.chrysalis.visible = false;
+      232 
+      233      this.qte = { fill: 0, time: 0, chicken: null, peckT: 0 };
+      234 +    this.graceT = 0;                                          
+      235 +    this.cat.grace = 0;                                       
+      236      this.stepAcc = 0;
+      237      this.biteCd = 0;
+      238      this.cureCd = 0;
+     ...
+      400 
+      401    private get target(): ChickenTarget {
+      402      const live = this.phase === 'playing' || this.phase === 'e
+           ating';
+      399 -    return { pos: this.body.pos, visible: live, grabbable: liv
+          -e && this.body.invuln <= 0 };                                 
+      403 +    // grace period after escaping a beak: invisible to every 
+          +enemy, so nobody spots / chases / grabs you                   
+      404 +    const seen = live && this.graceT <= 0;                    
+      405 +    return { pos: this.body.pos, visible: seen, grabbable: see
+          +n && this.body.invuln <= 0 };                                 
+      406    }
+      407 
+      408    private update(dt: number): void {
+     ...
+      415      this.hud.update(dt);
+      416      if (this.phase !== 'title') sfx.ambient(dt);
+      417      if (this.phase !== 'eating') this.hud.setDanger(0, dt);
+      418 +    if (this.graceT > 0 && this.phase !== 'grabbed') {        
+      419 +      this.graceT = Math.max(0, this.graceT - dt);            
+      420 +      this.cat.grace = this.graceT;                           
+      421 +    }                                                         
+      422 
+      423      switch (this.phase) {
+      424        case 'title':
+     ...
+      798      this.cat.knockback(fx, fz, CONFIG.qte.knockback);
+      799      this.cat.resolveCollisions(this.cabbages);
+      800      this.cat.invuln = CONFIG.player.invulnTime;
+      791 -    if (knockOver) ch.knockOver(2);                           
+     … +13 lines (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/entities/caterpillar.ts'…)
+  ⎿  OK
+  ⎿  Updated src\entities\caterpillar.ts +3
+      52      this.invuln = 0;
+      53      this.push = { x: 0, z: 0 };
+      54      this.flash = 0;
+      55 +    this.grace = 0;                                            
+      56 +    this.graceLit = false;                                     
+      57 +    this.setFlash(0);                                          
+      58      this.chomp = 0;
+      59      this.squash = 0;
+      60      this.held = false;
+
+● Grace period and stun are wired up and typecheck passes. Next: the ClipPlayer
+  single-clip fallback, plus elbow and knee bending for the humanoids.
+
+● Bash(python - <<'EOF'
+      p='src/assets/glbModels.ts'…)
+  ⎿  OK
+  ⎿  Updated src\assets\glbModels.ts +59 -5
+      299  /** States that play once and hold the last frame instead of l
+           ooping. */
+      300  const ONE_SHOT: ReadonlySet<AnimState> = new Set<AnimState>(['
+           attack', 'hit', 'fall']);
+      301 
+      302 +/**                                                           
+      303 + * ▶ Session 11 — SINGLE / UNNAMED CLIP FALLBACK. Tripo / Mixa
+          +mo exports often ship one clip with a generic name            
+      304 + * ("Take 001", "Animation", "mixamo.com", "Armature|Action").
+          + Those never matched CLIP_ALIASES, so the clip was            
+      305 + * loaded but never played. Now, for these "active" states, th
+          +e file's first clip is looped when no named clip              
+      306 + * matches, sped up by the factor below × the entity's speed (
+          +walk cadence / punch snap). Idle / hit / fall / etc.          
+      307 + * still fall back to the procedural bone animation, so a lone
+          + walk cycle never plays while standing still.                 
+      308 + */                                                           
+      309 +const FALLBACK_SCALE: Partial<Record<AnimState, number>> = {  
+      310 +  walk: 1,                                                    
+      311 +  run: 1.35,                                                  
+      312 +  attack: 1.7,                                                
+      313 +  windup: 0.7,                                                
+      314 +  celebrate: 1.2,                                             
+      315 +  struggle: 1.6,                                              
+      316 +  dodge: 1.6,                                                 
+      317 +};                                                            
+      318 +                                                              
+      319  /**
+      320   * Per-instance clip player: owns its own AnimationMixer (boun
+           d to that clone's skeleton, so the 4 chickens
+      321   * never share or freeze each other's animation) and cross-fad
+           es between clips as the state changes.
+     ...
+      325    private readonly byState = new Map<AnimState, THREE.Animatio
+           nAction | null>();
+      326    private current: THREE.AnimationAction | null = null;
+      327    private state: AnimState | null = null;
+      328 +  /** timeScale multiplier of the current state (≠ 1 only for 
+          +single-clip fallback states). */                              
+      329 +  private baseScale = 1;                                      
+      330 +  private readonly fallbackFor = new Set<AnimState>();        
+      331 
+      332    constructor(
+      333      root: THREE.Object3D,
+     ...
+      343        clip = this.clips.find((c) => re.test(c.name));
+      344        if (clip) break;
+      345      }
+      346 +    if (!clip && this.clips.length > 0 && FALLBACK_SCALE[s] !=
+          += undefined) {                                                
+      347 +      // generic-named clip: reuse it (looping) for every acti
+          +ve state                                                      
+      348 +      clip = this.clips[0];                                   
+      349 +      this.fallbackFor.add(s);                                
+      350 +    }                                                         
+     … +88 lines (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/assets/glbModels.ts'…)  ⎿  OK
+  ⎿  Updated src\assets\glbModels.ts -1
+      385        next.setEffectiveTimeScale(this.baseScale);
+      386        return true;
+      387      }
+      388 -    if (prev && !prev.isRunning() && prev.getEffectiveWeight()
+          - === 0) prev.stop();                                          
+      388      next.reset();
+      389      next.enabled = true;
+      390      next.setEffectiveWeight(1);
+  ⎿  Updated src\assets\modelFactory.ts +38 -6
+      1  import * as THREE from 'three';
+      2 -import { BoneDriver, findNode, hangDownDriver, instantiate, ownM
+        -aterials, posIn, type AnimState, type GlbInstance } from './glbM
+        -odels';                                                         
+      2 +import { BoneDriver, findNode, hangDownDriver, hingeAxis, instan
+        +tiate, ownMaterials, posIn, type AnimState, type GlbInstance } f
+        +rom './glbModels';                                              
+      3 
+      4  /**
+      5   * Procedural low-poly model factory.
+     ...
+      378    legR: THREE.Group;
+      379    armL: THREE.Group;
+      380    armR: THREE.Group;
+      381 +  /** GLB only: elbow bend proxies (rotation.x, + = forearm fo
+          +rward/up). */                                                 
+      382 +  elbowL?: THREE.Group;                                       
+      383 +  elbowR?: THREE.Group;                                       
+      384    /** Spray origin at the tip of the sprayer wand. */
+      385    nozzle: THREE.Object3D;
+      386    /** Glowing red AI visor (Boss Mode only). */
+     ...
+      657    legR: THREE.Group;
+      658    armL: THREE.Group;
+      659    armR: THREE.Group;
+      660 +  /** GLB only: elbow bend proxies (rotation.x, + = forearm fo
+          +rward/up). */                                                 
+      661 +  elbowL?: THREE.Group;                                       
+      662 +  elbowR?: THREE.Group;                                       
+      663  }
+      664 
+      665  export function createHuman(): HumanModel {
+     ...
+      1251    legR: THREE.Group;
+      1252    armL: THREE.Group;
+      1253    armR: THREE.Group;
+      1254 +  elbowL: THREE.Group;                                       
+      1255 +  elbowR: THREE.Group;                                       
+      1256    inst: GlbInstance;
+      1257    /** Arm length (shoulder → hand) and head size in game unit
+            s, for attaching props. */
+      1258    armLen: number;
+     ...
+      1302    const spineD = spine ? new BoneDriver(spine, inst.root) : n
+            ull;
+      1303    const headD = head.b ? new BoneDriver(head.b, inst.root) :
+            null;
+      1304 
+      1305 +  // Session 11: elbow + knee hinges, so arms and legs bend i
+           +nstead of swinging like stiff sticks                         
+      1306 +  // (the files ship no animation clips — see MODEL_SPECS — s
+           +o this procedural rig *is* the animation).                   
+      1307 +  const FWD = new THREE.Vector3(0, 0, 1);                    
+      1308 +  const BACK = new THREE.Vector3(0, 0, -1);                  
+      1309 +  const hinge = (suffix: string, endSuffix: string, toward: T
+           +HREE.Vector3) => {                                           
+     … +64 lines (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/entities/human.ts'…)
+  ⎿  OK
+  ⎿  Updated src\entities\farmer.ts +5
+      240      m.legR.rotation.x = -swing * (0.5 + hurry * 0.15);
+      241      m.armL.rotation.x = -swing * (0.4 + hurry * 0.2) * walkK;
+      242      m.armL.rotation.z = 0;
+      243 +    // GLB rig: free arm bends more on the forward swing (and 
+          +when hurrying), like a real stride                            
+      244 +    let elbow = 0.3 + Math.max(0, swing) * 0.35 * walkK + hurr
+          +y * 0.35;                                                     
+      245      // heavy, rolling gait: torso bobs, sways over the planted
+            leg and counter-twists against the stride
+      246      const breathe = Math.sin(this.clock * 1.8) * 0.012;
+      247      let ty = 1.25 + bob * 0.07 * walkK + breathe;
+     ...
+      260        m.legR.rotation.x = 0.2 * k;
+      261        m.armL.rotation.x = -0.5 * k;
+      262        m.armL.rotation.z = 0.3 * k;
+      263 +      elbow = 0.3 + 0.9 * k; // free hand comes up to steady t
+          +he sprayer                                                    
+      264        nod = 0.1 * k;
+      265      } else if (st === 'spray') {
+      266        // rocking back against the pressure of the sprayer, swi
+           nging it slightly side to side
+     ...
+      272        m.legR.rotation.x = 0.2;
+      273        m.armL.rotation.x = -0.6;
+      274        m.armL.rotation.z = 0.35;
+      275 +      elbow = 1.2 + Math.sin(t * 18) * 0.05;                  
+      276      } else if (st === 'cooldown') {
+      277        // catching his breath: shoulders slump, chest heaves
+      278        lean = 0.1 + Math.sin(t * 5) * 0.03;
+      279        ty = 1.22 + Math.sin(t * 5) * 0.015;
+      280        nod = 0.15;
+      281      }
+      282 +    if (m.elbowL) m.elbowL.rotation.x += (elbow - m.elbowL.rot
+          +ation.x) * Math.min(1, dt * 10);                              
+      283      // "Hey!": jerk upright and push the head forward
+      284      lean -= Math.sin(this.jolt * Math.PI) * 0.18;
+      285      nod += Math.sin(this.jolt * Math.PI) * 0.25;
+  ⎿  Updated src\entities\human.ts +5
+      138      m.armR.rotation.x = guard - r * 0.45 - s * 0.25 + bounce *
+            1.2;
+      139      m.armL.position.z = l * 0.4;
+      140      m.armR.position.z = r * 0.4;
+      141 +    // GLB rig: elbows tucked so the fists sit up by the chin;
+          + a jab snaps the elbow straight                               
+      142 +    const tuck = 1.55 - run * 0.25 + bounce * 1.5;            
+      143 +    if (m.elbowL) m.elbowL.rotation.x = tuck * (1 - l) + 0.08 
+          ++ Math.max(0, s) * 0.2 * run;                                 
+      144 +    if (m.elbowR) m.elbowR.rotation.x = tuck * (1 - r) + 0.08 
+          ++ Math.max(0, -s) * 0.2 * run;                                
+      145      m.torso.rotation.y = (r - l) * 0.6 - s * 0.12;
+      146      m.torso.rotation.x = run * 0.18 + jab * 0.2 - this.hurtT *
+            0.35;
+      147      m.torso.rotation.z = shift * 0.05 + (r - l) * 0.06;
+     ...
+      156        m.armL.rotation.x = -2.9 + Math.sin(t * 12) * 0.25;
+      157        m.armR.rotation.x = -2.9 - Math.sin(t * 12) * 0.25;
+      158        m.armL.position.z = m.armR.position.z = 0;
+      159 +      if (m.elbowL && m.elbowR) m.elbowL.rotation.x = m.elbowR
+          +.rotation.x = 0.35 + Math.sin(t * 12) * 0.2;                  
+      160        m.torso.rotation.set(-0.12 * hop, Math.sin(t * 3) * 0.15
+           , Math.sin(t * 6) * 0.06);
+      161        m.head.rotation.set(-0.35, 0, 0);
+      162        m.legL.rotation.x = m.legR.rotation.x = -0.35 * (1 - hop
+           );
+
+● Now the chicken wings: fold mixamorig:LeftArm / RightArm down toward the body.
+
+● Bash(python - <<'EOF'
+      p='src/assets/modelFactory.ts'…)
+  ⎿  OK
+  ⎿  Updated src\assets\modelFactory.ts +11
+      1219    };
+      1220    const wL = at('LeftArm', bodyPivot, new THREE.Vector3(0.44,
+             0.85, 0));
+      1221    const wR = at('RightArm', bodyPivot, new THREE.Vector3(-0.4
+            4, 0.85, 0));
+      1222 +  // ▶ Session 11: the Tripo chicken is rigged in an A/T-pose
+           + with its wings (mixamorig:LeftArm / RightArm)               
+      1223 +  // sticking straight out. Re-base both wing drivers on a fo
+           +lded pose: the shoulder→hand chain is swung                  
+      1224 +  // CHICKEN_WING_FOLD of the way down to hang along the body
+           +, so wingL/R.rotation.z = 0 now means "tucked in"            
+      1225 +  // and the existing flap values lift them out from there. T
+           +weak the fold if the wings clip into the body.               
+      1226 +  const CHICKEN_WING_FOLD = 0.8;                             
+      1227 +  const fold = (w: typeof wL, hand: string) => {             
+      1228 +    const h = bone(inst, hand);                              
+      1229 +    if (w.d && h) w.d = hangDownDriver(inst.root, w.d.bone, h
+           +, CHICKEN_WING_FOLD);                                        
+      1230 +  };                                                         
+      1231 +  fold(wL, 'LeftHand');                                      
+      1232 +  fold(wR, 'RightHand');                                     
+      1233    const lL = at('LeftUpLeg', root, new THREE.Vector3(0.17, 0.
+            42, 0));
+      1234    const lR = at('RightUpLeg', root, new THREE.Vector3(-0.17,
+            0.42, 0));
+      1235    const headD = headBone ? new BoneDriver(headBone, inst.root
+            ) : null;
+
+● Rendering the check again: idle, walking, and mid-punch.
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● Chicken wings are now tucked against the body, and the human's elbows bend
+  into a guard. Taking a closer look at the human's punch:
+
+● Bash(sed -i "s|cam.position.set(side ? 12 : 0.3, 2.5, side ? 2 : 11);
+      cam.lookAt(0.3, 1.2, 1);|if (q.get('close') === '1') {
+      cam.position.set(3.2, 1.8, 3.2); cam.loo…)
+  ⎿  cguard ready
+     cpunch ready
+  ⎿  Updated src\__rigcheck.ts +1 -1
+      25    ch.setActive(true); scene.add(ch.object);
+      26    const cam = new THREE.PerspectiveCamera(40, 900 / 500, 0.1, 1
+          00);
+      27    const side = q.get('side') === '1';
+      28 -  cam.position.set(side ? 12 : 0.3, 2.5, side ? 2 : 11); cam.lo
+         -okAt(0.3, 1.2, 1);                                             
+      28 +  if (q.get('close') === '1') { cam.position.set(3.2, 1.8, 3.2)
+         +; cam.lookAt(0.5, 1.3, 0); } else { cam.position.set(side ? 12 
+         +: 0.3, 2.5, side ? 2 : 11); cam.lookAt(0.3, 1.2, 1); }         
+      29    const tgt = { pos: { x: 100, z: 100 }, visible: false, grabba
+          ble: false };
+      30    const input = { isDown: (k: string) => q.get('walk') === '1'
+          && k === 'KeyW' } as never;
+      31    const dt = 1 / 60;
+  ⎿  (timeout 5m)
+
+  Read 2 files (ctrl+o to expand)
+
+● The punch extends properly. In guard the fists come up too high (one covers
+  the face), so I'm lowering the elbow tuck.
+
+● Bash(sed -i "s|    const tuck = 1.55 - run \* 0.25 + bounce \* 1.5;|    const
+      tuck = 1.12 - run * 0.15 + bounce * 0.8;|" src/entities/human.ts && grep
+      -n "const tuck…)
+  ⎿  142:    const tuck = 1.12 - run * 0.15 + bounce * 0.8;
+     cguard2 ready
+  ⎿  Updated src\entities\human.ts +186 -186
+        1 -import * as THREE from 'three';                               
+        2 -import { createHuman, type HumanModel } from '../assets/modelF
+          -actory';                                                      
+        3 -import { CONFIG } from '../game/config';                      
+        4 -import { clamp, dampAngle, yawTo, type P2 } from '../game/coll
+          -ision';                                                       
+        5 -import type { Input } from '../game/input';                   
+        6 -                                                              
+        7 -/**                                                           
+        8 - * Phase 3 player form: the scientist, restored. Locks on to t
+          -he boss —                                                     
+        9 - * W/S approach/retreat, A/D circle-strafe, Left-Click punches
+          -.                                                             
+       10 - */                                                           
+       11 -export class HumanPlayer {                                    
+       12 -  readonly model: HumanModel;                                 
+       13 -  readonly pos: P2 = { x: 0, z: 0 };                          
+       14 -  yaw = 0;                                                    
+       15 -  invuln = 0;                                                 
+       16 -  scripted = false;                                           
+       17 -  /** Fallen over (game over). */                             
+       18 -  down = false;                                               
+       19 -  /** Victory pose. */                                        
+       20 -  cheer = false;                                              
+       21 -  private push: P2 = { x: 0, z: 0 };                          
+       22 -  private vel: P2 = { x: 0, z: 0 };                           
+       23 -  private walkPhase = 0;                                      
+       24 -  private punchCd = 0;                                        
+       25 -  private punchT = 0;                                         
+       26 -  private punchArm = 0;                                       
+       27 -  private downT = 0;                                          
+       28 -  private guardT = 0;                                         
+       29 -  /** Flinch after taking a hit (1 -> 0). */                  
+       30 -  private hurtT = 0;                                          
+       31 -                                                              
+       32 -  constructor() {                                             
+       33 -    this.model = createHuman();                               
+       34 -    this.model.root.visible = false;                          
+       35 -  }                                                           
+       36 -                                                              
+       37 -  get object(): THREE.Group {                                 
+       38 -    return this.model.root;                                   
+       39 -  }                                                           
+       40 -                                                              
+     … +332 lines (ctrl+o to expand)
+  ⎿  (timeout 5m)
+
+  Read 1 file (ctrl+o to expand)
+
+● The guard now sits at chin height. On to the lighting and colours.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● PCFSoftShadowMap is gone in this three.js build, so I'm switching to
+  PCFShadowMap with a softer radius and a tighter frustum. Checking world size
+  and the tree and cloud colours next. · summary
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/world/lighting.ts'…)
+  ⎿  src/assets/modelFactory.ts:1056:/** Clouds ignore fog (they're far awa
+     y but should stay bright white against the blue). */
+     src/assets/modelFactory.ts:1058:  cloudMaterial ??= new THREE.MeshStan
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\assets\modelFactory.ts +5 -4
+      105  export const PALETTE = {
+      106    grass: 0x8cc63f,
+      107    grassDark: 0x6fa83a,
+      108 -  dirt: 0x9a6a3f,                                             
+      109 -  dirtDark: 0x7d5232,                                         
+      108 +  dirt: 0x8c5b34,                                             
+      109 +  dirtDark: 0x6e4528,                                         
+      110    path: 0xc9a46a,
+      111    cabbageOuter: 0x5fa83a,
+      112    cabbageInner: 0xa8dc6a,
+     ...
+      977    return g;
+      978  }
+      979 
+      980 -const TREE_GREENS = [0x5fae3e, 0x74c04a, 0x4f9a35, 0x86c95a, 0
+          -x3f8a3a, 0x9ad06a];                                           
+      980 +// Session 11: vivid light-to-deep greens so the tree line has
+          + depth instead of one flat tone                               
+      981 +const TREE_GREENS = [0x55b03a, 0x74c943, 0x3f9a30, 0x8fd457, 0
+          +x2f8a34, 0xa3dc66];                                           
+      982 
+      983  /** Low-poly trees in three silhouettes (round, tall pine, bus
+           hy cluster) and several greens. */
+      984  export function createTree(seed: number): THREE.Group {
+     ...
+      1055  let cloudMaterial: THREE.MeshStandardMaterial | null = null;
+      1056  /** Clouds ignore fog (they're far away but should stay brigh
+            t white against the blue). */
+      1057  function cloudMat(): THREE.MeshStandardMaterial {
+      1057 -  cloudMaterial ??= new THREE.MeshStandardMaterial({ color: 0
+           -xffffff, emissive: 0xc8d2dc, emissiveIntensity: 0.55, roughne
+           -ss: 1, metalness: 0, flatShading: true, fog: false });       
+      1058 +  cloudMaterial ??= new THREE.MeshStandardMaterial({ color: 0
+           +xffffff, emissive: 0xe4ecf4, emissiveIntensity: 0.6, roughnes
+           +s: 1, metalness: 0, flatShading: true, fog: false });        
+      1059    return cloudMaterial;
+      1060  }
+      1061 
+  ⎿  Updated src\game\loop.ts +2 -1
+      134      this.renderer.shadowMap.type = THREE.PCFShadowMap;
+      135      this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      136      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      137 -    this.renderer.toneMappingExposure = 1.05;                 
+      137 +    // Session 11: 1.0 (was 1.05) — ACES keeps the warm sun fr
+          +om blowing out the pale chickens / sky                        
+      138 +    this.renderer.toneMappingExposure = 1.0;                  
+      139      container.appendChild(this.renderer.domElement);
+      140 
+      141      this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fo
+           v, window.innerWidth / window.innerHeight, 0.05, 400);
+  ⎿  Updated src\world\lighting.ts +45 -24
+       1  import * as THREE from 'three';
+       2 
+       3 -/** Pastel cozy-farm sky: bright blue overhead, soft blue-cream
+         - at the horizon (= fog colour). */                             
+       4 -export const SKY_TOP = 0x6cbcf2;                               
+       5 -export const SKY_MID = 0xa9dcf7;                               
+       6 -export const SKY_HORIZON = 0xe8f1e4;                           
+       3 +/**                                                            
+       4 + * ▶ Session 11 — vivid storybook sky: saturated blue overhead 
+         +fading to a clear pale blue at the horizon                     
+       5 + * (= fog colour, so distant hills melt into the sky instead of
+         + into a milky white haze).                                     
+       6 + */                                                            
+       7 +export const SKY_TOP = 0x3d98ec;                               
+       8 +export const SKY_MID = 0x7cc4ff;                               
+       9 +export const SKY_HORIZON = 0xc6e6ff;                           
+      10 
+      11  /**
+       9 - * Warm golden daylight: hemisphere fill + soft shadow-casting 
+         -sun + gradient sky dome +                                      
+      10 - * blue-cream distance fog. (Renderer uses PCFSoftShadowMap + A
+         -CESFilmic tone mapping, see loop.ts.)                          
+      12 + * ▶ LIGHTING TUNING (Session 11: warm sun vs. cool sky for cri
+         +sp contrast).                                                  
+      13 + * Warm golden sun (#FFE6B0) casting the shadows, a cooler and 
+         +weaker sky/earth hemisphere fill                               
+      14 + * (#7CC4FF sky, #6B4A30 warm earth) so the shaded side reads c
+         +learly darker and slightly blue,                               
+      15 + * a gradient sky dome and far, clear-blue distance fog. Render
+         +er: ACESFilmic @ exposure 1.0 (loop.ts).                       
+      16   */
+      17 +export const LIGHTING = {                                      
+      18 +  sunColor: 0xffe6b0,                                          
+      19 +  sunIntensity: 3.1,                                           
+      20 +  /** Lower, side-on sun angle (≈ 42° elevation) for longer, mo
+         +re readable shadows. */                                        
+      21 +  sunPos: [22, 26, 12] as const,                               
+      22 +  hemiSky: 0x7cc4ff,                                           
+      23 +  hemiGround: 0x6b4a30,                                        
+      24 +  hemiIntensity: 1.05,                                         
+      25 +  fogNear: 55,                                                 
+      26 +  fogFar: 170,                                                 
+      27 +};                                                             
+      28 +                                                               
+      29  export function setupLighting(scene: THREE.Scene): { sun: THREE
+          .DirectionalLight } {
+      30 +  const L = LIGHTING;                                          
+      31    scene.background = new THREE.Color(SKY_HORIZON);
+      14 -  // Fog starts past the field so gameplay stays crisp; hills, 
+         -trees and the windmill fade softly.                            
+      15 -  scene.fog = new THREE.Fog(SKY_HORIZON, 38, 115);             
+      32 +  // Fog starts well past the field so the crops and hills stay
+         + saturated; only the far horizon fades.                        
+     … +48 lines (ctrl+o to expand)
+  ⎿  … +1 file changed
+     src\world\farm.ts
+
+● Lighting changes are in. Now a screenshot of the real game to judge the look:
+
+  Read 2 files, ran 1 shell command (ctrl+o to expand)
+
+● Gameplay looks much crisper: warm deep soil, defined shadows, saturated grass.
+  The cabbage tops still look a bit pale, so I'll punch those greens up
+  slightly. Next, the title screen and loading bar:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      def edit(p, pairs):…)
+  ⎿  his.setMuted(sfx.muted);
+         this.muteBtn.addEventListener('click', () => {
+           sfx.unlock();
+     … +12 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\ui\menus.ts
+
+● Bash(python - <<'EOF'
+      def edit(p, pairs):…)
+  ⎿  3.10.3
+     import './ui/styles.css';
+     import { preloadModels } from './assets/glbModels';
+     … +31 lines (ctrl+o to expand)
+  ⎿  Updated src\assets\glbModels.ts +5 -4
+      130                resolve();
+      131              },
+      132              (e) => {
+      133 -              if (e.lengthComputable && e.total > 0) {        
+      134 -                progress.set(key, Math.min(0.99, e.loaded / e.
+          -total));                                                      
+      135 -                report();                                     
+      136 -              }                                               
+      133 +              // some hosts (gzip / chunked, e.g. itch.io's CD
+          +N) send no Content-Length: estimate instead,                  
+      134 +              // so the title-screen bar still moves (~63% at 
+          +3 MB, capped below 100% until the file is parsed)             
+      135 +              const p = e.lengthComputable && e.total > 0 ? e.
+          +loaded / e.total : 1 - Math.exp(-e.loaded / 3e6);             
+      136 +              progress.set(key, Math.min(0.95, Math.max(progre
+          +ss.get(key) ?? 0, p)));                                       
+      137 +              report();                                       
+      138              },
+      139              (err) => {
+      140                console.warn(`[models] ${spec.file} failed to lo
+           ad, using procedural model`, err);
+  ⎿  Updated src\main.ts +13 -2
+      13  // (models that fail to load fall back to the procedural versio
+          ns, so this always resolves).
+      14  const menus = new Menus(uiEl);
+      15  menus.showTitle();
+      16 -menus.setLoading('Loading 3D models...');                      
+      17 -void preloadModels((p) => menus.setLoading(`Loading 3D models..
+         -. ${Math.round(p * 100)}%`)).then(() => {                      
+      16 +menus.setLoading(0);                                           
+      17 +let shown = 0;                                                 
+      18 +void preloadModels((p) => {                                    
+      19 +  // never let the bar step backwards (per-file progress events
+         + can arrive out of order)                                      
+      20 +  shown = Math.max(shown, Math.min(0.99, p));                  
+      21 +  menus.setLoading(shown);                                     
+      22 +})                                                             
+      23 +  .then(async () => {                                          
+      24 +    menus.setLoading(1); // "Preparing the farm..." while the s
+         +cene + shaders are built                                       
+      25 +    // give the browser one frame to paint 100% before the (blo
+         +cking) scene construction                                      
+      26 +    await new Promise<void>((r) => requestAnimationFrame(() => 
+         +setTimeout(r, 0)));                                            
+      27 +  })                                                           
+      28 +  .then(() => {                                                
+      29    const game = new Game(appEl, uiEl, menus);
+      30    menus.setLoading(null);
+      31    // Dev-only handle for console debugging / automated smoke te
+          sts (stripped from production builds).
+  ⎿  Updated src\ui\menus.ts +3
+      100        this.h?.onMuteChanged?.(m);
+      101      });
+      102      this.playBtn = this.title.querySelector<HTMLButtonElement>
+           ('.play')!;
+      103 +    this.load = this.title.querySelector<HTMLDivElement>('.loa
+          +d')!;                                                         
+      104 +    this.loadFill = this.load.querySelector<HTMLElement>('.loa
+          +d-bar i')!;                                                   
+      105 +    this.loadText = this.load.querySelector<HTMLElement>('.loa
+          +d-text')!;                                                    
+      106      this.playBtn.addEventListener('click', () => {
+      107        if (!this.playBtn.disabled) this.h?.onPlay();
+      108      });
+
+● Fixing the indentation in main.ts by hand:
+
+● Bash(python - <<'EOF'
+      p='src/main.ts'…)
+  ⎿  src/main.ts:16:menus.setLoading(0);
+     src/main.ts:21:  menus.setLoading(shown);
+     src/main.ts:24:    menus.setLoading(1); // "Preparing the farm..." whi
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\main.ts +5 -5
+      26      await new Promise<void>((r) => requestAnimationFrame(() =>
+          setTimeout(r, 0)));
+      27    })
+      28    .then(() => {
+      29 -  const game = new Game(appEl, uiEl, menus);                   
+      30 -  menus.setLoading(null);                                      
+      31 -  // Dev-only handle for console debugging / automated smoke te
+         -sts (stripped from production builds).                         
+      32 -  if (import.meta.env.DEV) (window as unknown as { __game: Game
+         - }).__game = game;                                             
+      33 -});                                                            
+      29 +    const game = new Game(appEl, uiEl, menus);                 
+      30 +    menus.setLoading(null);                                    
+      31 +    // Dev-only handle for console debugging / automated smoke 
+         +tests (stripped from production builds).                       
+      32 +    if (import.meta.env.DEV) (window as unknown as { __game: Ga
+         +me }).__game = game;                                           
+      33 +  });                                                          
+
+● Now the CSS: a cream frosted panel behind the title text, and the loading bar.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      p='src/ui/styles.css'…)
+  ⎿  src/assets/modelFactory.ts:112:  cabbageInner: 0x8fd14e,
+     src/assets/modelFactory.ts:113:  cabbageCore: 0xbde873,
+     src/assets/modelFactory.ts:222:  const core = mesh(ico(0.42, 1), mat(P
+     … +6 lines (ctrl+o to expand)
+  ⎿  Updated src\assets\modelFactory.ts +3 -3
+      108    dirt: 0x8c5b34,
+      109    dirtDark: 0x6e4528,
+      110    path: 0xc9a46a,
+      111 -  cabbageOuter: 0x5fa83a,                                     
+      112 -  cabbageInner: 0xa8dc6a,                                     
+      113 -  cabbageCore: 0xd4f09a,                                      
+      111 +  cabbageOuter: 0x4fa52e,                                     
+      112 +  cabbageInner: 0x8fd14e,                                     
+      113 +  cabbageCore: 0xbde873,                                      
+      114    wood: 0xa0703f,
+      115    woodDark: 0x7a5230,
+      116    cream: 0xfff4dc,
+  ⎿  Updated src\ui\styles.css +54 -1
+      1382    visibility: visible;
+      1383  }
+      1384  .title-screen {
+      1385 -  background: radial-gradient(ellipse at center, rgba(255, 24
+           -8, 232, 0.82) 0%, rgba(255, 245, 224, 0.42) 58%, rgba(66, 36,
+           - 20, 0.12) 100%);                                            
+      1385 +  /* Session 11: lighter full-screen wash (the vivid farm sho
+           +ws through); readability comes from the frosted card */      
+      1386 +  background: radial-gradient(ellipse at center, rgba(255, 24
+           +8, 232, 0.34) 0%, rgba(255, 245, 224, 0.12) 60%, rgba(66, 36,
+           + 20, 0.14) 100%);                                            
+      1387 +}                                                            
+      1388 +/* Frosted cream panel behind the title text: crisp and legib
+           +le on projectors / bright screens */                         
+      1389 +.title-screen .card {                                        
+      1390 +  background: rgba(255, 249, 236, 0.68);                     
+      1391 +  -webkit-backdrop-filter: blur(10px) saturate(1.15);        
+      1392 +  backdrop-filter: blur(10px) saturate(1.15);                
+      1393 +  border: 1.5px solid rgba(255, 255, 255, 0.75);             
+      1394 +  border-radius: 30px;                                       
+      1395 +  box-shadow: 0 14px 40px rgba(74, 43, 24, 0.2), inset 0 1px 
+           +0 rgba(255, 255, 255, 0.8);                                  
+      1396 +  max-height: calc(100% - 24px);                             
+      1397 +}                                                            
+      1398 +@supports not ((backdrop-filter: blur(1px)) or (-webkit-backd
+           +rop-filter: blur(1px))) {                                    
+      1399 +  .title-screen .card {                                      
+      1400 +    background: rgba(255, 249, 236, 0.9);                    
+      1401 +  }                                                          
+      1402 +}                                                            
+      1403 +/* Title-screen .glb loading progress (hidden once the farm i
+           +s ready) */                                                  
+      1404 +.load {                                                      
+      1405 +  width: min(340px, 86%);                                    
+      1406 +  margin: 6px auto 12px;                                     
+      1407 +  text-align: center;                                        
+      1408 +  transition: opacity 0.35s, max-height 0.35s, margin 0.35s; 
+      1409 +  max-height: 60px;                                          
+      1410 +  overflow: hidden;                                          
+      1411 +}                                                            
+      1412 +.load.done {                                                 
+      1413 +  opacity: 0;                                                
+      1414 +  max-height: 0;                                             
+      1415 +  margin: 0 auto;                                            
+      1416 +}                                                            
+      1417 +.load-bar {                                                  
+      1418 +  height: 14px;                                              
+      1419 +  border-radius: 999px;                                      
+      1420 +  background: rgba(74, 43, 24, 0.14);                        
+     … +21 lines (ctrl+o to expand)
+
+● Next, the Play Again / Restart check. Looking at how BGM starts:
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● The music engine keeps only one track, so restarting during Phase 1 leaves the
+  old song playing because setMusic(1) returns early. I'll make the restart
+  fade out and replay the BGM from the beginning, then check the chicken reset. 
+  · summary
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Bash(python - <<'EOF'
+      def edit(p, pairs):…)
+  ⎿  OK
+  ⎿  Updated src\audio\sfx.ts +7 -3
+      942    }
+      943 
+      944    // ---- BGM (#1-#3) ----------------------------------------
+           ---------------------------
+      945 -  /** Switch background music (fades out the old track first).
+          - 0 = stop. */                                                 
+      946 -  setMusic(t: MusicTrack): void {                             
+      945 +  /**                                                         
+      946 +   * Switch background music (fades out the old track first). 
+          +0 = stop. Only one track source ever exists                   
+      947 +   * (startTrack stops the previous one), so tracks never over
+          +lap. `restart` = replay from the top even if                  
+      948 +   * `t` is already playing (Play Again / Restart).           
+      949 +   */                                                         
+      950 +  setMusic(t: MusicTrack, restart = false): void {            
+      951      if (!this.ctx || !this.musicBus) return;
+      952      const target = this.pendingTrack ?? this.track;
+      949 -    if (t === target) return;                                 
+      953 +    if (t === target && !restart) return;                     
+      954      const now = this.ctx.currentTime;
+      955      this.musicBus.gain.cancelScheduledValues(now);
+      956      this.musicBus.gain.setTargetAtTime(0, now, 0.12);
+  ⎿  Updated src\entities\chicken.ts +1
+      188      this.recoil = 0;
+      189      this.flipDur = 0;
+      190      this.flip = 0;
+      191 +    this.stunDur = 0;                                         
+      192      this.flipSlide = { x: 0, z: 0 };
+      193      this.joy = 0;
+      194      this.hop = 0;
+  ⎿  Updated src\game\loop.ts +1 -1
+      268      this.menus.hideAll();
+      269      this.setPaused(false);
+      270      this.setPhase('hatching');
+      271 -    sfx.setMusic(1);                                          
+      271 +    sfx.setMusic(1, true); // restart: fade out whatever was p
+          +laying and start Phase 1's BGM from the top                   
+      272      this.syncHud();
+      273 
+      274      // snap camera behind the egg
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● The restart path now also resets the BGM and grace timer, and I'm running a
+  runtime test of the QTE escape and restart in the real game next. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The escape works: the biter is stunned, the chase stops, and the target is
+  hidden during the grace window, with restart clean. SwiftShader is slow, so
+  I'm re-checking the failed-QTE path with a proper wait. · summary
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● The farm scene renders correctly, with the title card, loading bar, glow and
+  chicken wings all as intended. I'm removing my temporary check page and then
+  writing the README. · summary
+
+● Bash(rm -f rigcheck.html src/__rigcheck.ts; git status --short; ls ai-logs |
+      head -3; ls public/audio | head -20; cat index.html | head -20)
+  ⎿   M src/assets/glbModels.ts
+      M src/assets/modelFactory.ts
+      M src/audio/sfx.ts
+     … +30 lines (ctrl+o to expand)
+  ⎿  Deleted rigcheck.html -1
+      1 -<!doctype html><html><body style="margin:0"><div id="app"></div>
+        -<script type="module" src="/src/__rigcheck.ts"></script></body><
+        -/html>                                                          
+  ⎿  Deleted src\__rigcheck.ts -41
+       1 -import * as THREE from 'three';                                
+       2 -import { preloadModels } from './assets/glbModels';            
+       3 -import { Farmer } from './entities/farmer';                    
+       4 -import { HumanPlayer } from './entities/human';                
+       5 -import { Chicken } from './entities/chicken';                  
+       6 -import { setupLighting } from './world/lighting';              
+       7 -const q = new URLSearchParams(location.search);                
+       8 -const T = Number(q.get('t') ?? 0.5);                           
+       9 -void preloadModels().then(() => {                              
+      10 -  const r = new THREE.WebGLRenderer({ antialias: true, preserve
+         -DrawingBuffer: true });                                        
+      11 -  r.setSize(900, 500);                                         
+      12 -  r.shadowMap.enabled = true;                                  
+      13 -  r.toneMapping = THREE.ACESFilmicToneMapping;                 
+      14 -  document.getElementById('app')!.appendChild(r.domElement);   
+      15 -  const scene = new THREE.Scene();                             
+      16 -  scene.background = new THREE.Color(0x88bbee);                
+      17 -  setupLighting(scene);                                        
+      18 -  const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40)
+         -, new THREE.MeshStandardMaterial({ color: 0x6b4a30 }));        
+      19 -  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true
+         -; scene.add(ground);                                           
+      20 -  const farmer = new Farmer([{ x: -2.5, z: 0 }, { x: -2.5, z: 3
+         -0 }]);                                                         
+      21 -  scene.add(farmer.object);                                    
+      22 -  const human = new HumanPlayer();                             
+      23 -  human.reset(0.5, 0, 0); human.object.visible = true; scene.ad
+         -d(human.object);                                               
+      24 -  const ch = new Chicken([{ x: 3, z: 0 }, { x: 3, z: 30 }]);   
+      25 -  ch.setActive(true); scene.add(ch.object);                    
+      26 -  const cam = new THREE.PerspectiveCamera(40, 900 / 500, 0.1, 1
+         -00);                                                           
+      27 -  const side = q.get('side') === '1';                          
+      28 -  if (q.get('close') === '1') { cam.position.set(3.2, 1.8, 3.2)
+         -; cam.lookAt(0.5, 1.3, 0); } else { cam.position.set(side ? 12 
+         -: 0.3, 2.5, side ? 2 : 11); cam.lookAt(0.3, 1.2, 1); }         
+      29 -  const tgt = { pos: { x: 100, z: 100 }, visible: false, grabba
+         -ble: false };                                                  
+      30 -  const input = { isDown: (k: string) => q.get('walk') === '1' 
+         -&& k === 'KeyW' } as never;                                    
+      31 -  const dt = 1 / 60;                                           
+      32 -  for (let i = 0; i < T * 60; i++) {                           
+      33 -    farmer.update(dt, tgt as never, []);                       
+      34 -    ch.update(dt, tgt as never, []);                           
+      35 -    human.move(dt, input, { x: 0.5, z: 50 });                  
+      36 -    if (q.get('punch') === '1' && i === Math.floor(T * 60) - 4)
+         - human.tryPunch();                                             
+      37 -    human.animate(dt);                                         
+      38 -  }                                                            
+      39 -  r.render(scene, cam);                                        
+      40 -  document.title = 'READY';                                    
+     … +1 line (ctrl+o to expand)
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Write(README.md)
+  ⎿  Wrote 104 lines to README.md
+      1 # 🐛 Save Me Plz
+      2 
+      3 > **Survive. Evolve. Save the world.**
+      4 > A cozy low-poly 3D stealth-action browser game, built by **Team
+         Throne Room (team09)** for **AI Game Making 2026**.
+      5 
+      6 A rogue **AI Farmer** has shrunk a scientist into a tiny caterpil
+        lar and turned the farm's chickens into mind-controlled guards.
+      7 Sneak, eat, evolve, free the chickens, and finally punch the AI o
+        ffline.
+     … +97 lines (ctrl+o to expand)
+
+● Now the required checks: tsc and the production build.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build passes with 0 errors. One last smoke test of the built dist/ in the
+  browser:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Session 11 is done. npx tsc --noEmit and npm run build both pass with 0
+  errors, and I checked every change in a real browser (headless Chrome) with
+  screenshots.
+
+  1. Human/Farmer animation: the cause and the fix
+
+  Cause: I read the files directly, and farmer.glb, Player.glb, chicken.glb and
+  caterpillar.glb contain 0 animation clips (gltf.animations is an empty array).
+  The Tripo export left the animations out, so there is no clip to force-play.
+  The mixer wiring itself was fine: SkeletonUtils.clone → AnimationMixer on each
+  clone, then mixer.update(dt) every frame.
+
+  What I fixed:
+  - A real bug in ClipPlayer (glbModels.ts): a clip with a generic name like
+    Take 001 or mixamo.com matched none of the CLIP_ALIASES names, so it would
+    never play. Now, if a file has one or more clips and none match by name, the
+    first clip loops for walk, run, attack and the other active states, with
+    timeScale matched to walk speed or punch speed. If you re-export a .glb from
+    Tripo with animation, it will play straight away.
+  - Elbow and knee bending (ForeArm / Leg bones): the existing animation code
+    moves the bones without clips. I added elbow and knee bending to it, so arms
+    and legs no longer swing straight like sticks. The human now has a real
+    boxer's guard (fists at chin height, elbow snapping straight on a jab). The
+    farmer's free arm bends while walking and comes up to steady the sprayer.
+  - I didn't touch the caterpillar's animation.
+
+  2. Folding the chicken wings
+
+  The bones are mixamorig:LeftArm / RightArm (to LeftHand / RightHand). They
+  used to stick almost straight out. Now they're folded 80% of the way down
+  against the body, and they still flap when running or grabbing. The value is
+  CHICKEN_WING_FOLD = 0.8 in modelFactory.ts.
+
+  3. Stun and grace period after the QTE (config.ts)
+
+  - chicken.escapeStunTime: 3.8 s: the chicken that grabbed you stays stunned.
+    This applies both when you mash free and when you lose a heart.
+  - qte.graceTime: 2.8 s: every other chicken and the farmer drop the chase and
+    can't see you, so there's no SPOTTED and no grab. The caterpillar pulses
+    with a soft golden glow during this time. I tested this in the real game and
+    it works.
+
+  4. Lighting and colour
+
+  - toneMappingExposure 1.05 → 1.0.
+  - Fog pushed out from 38–115 to 55–170 and changed to a clear pale blue
+    #C6E6FF.
+  - Sun is now #FFE6B0 at a lower angle for longer shadows. The shadow area is
+    tightened to fit the farm, giving about 35% sharper shadows.
+  - Hemisphere light: sky #7CC4FF, ground #6B4A30, intensity reduced from 1.45
+    to 1.05.
+  - Bluer sky, cleaner white clouds, darker warm soil, and brighter greens for
+    the cabbages, grass and trees.
+  - PCFSoftShadowMap was removed from this version of three.js (r187); it only
+    prints a warning and falls back to PCFShadowMap. So I kept PCFShadowMap with
+    a shadow.radius for soft edges.
+
+  5. UI and restart
+
+  - Loading bar on the title screen: shows Loading 3D Farm... 75%, then
+    "Preparing the farm..." at 100%. PLAY stays disabled until everything is
+    ready. It also estimates progress when the server doesn't send a file size,
+    as itch.io sometimes doesn't.
+  - Frosted panel: a translucent cream background with backdrop-filter: blur
+    behind the title text. The Space key label still says Escape.
+  - Restart: the BGM now fades out and starts again from the beginning. Before,
+    restarting in Phase 1 left the old song running mid-track; there was never
+    overlap, because only one music source can exist. I checked in the game that
+    the chickens, farmer, phase, hearts and grace timer are all reset.
+
+  6. README.md and dist
+
+  README.md is written: story, the 3 phases, controls, tech stack, how to run
+  it, uploading to itch.io, and the ai-logs/ naming scheme. I ran dist/ through
+  vite preview and it loads and plays. All 8 .glb files are in it, and base: 
+  './' is unchanged. Zip the contents of dist/ and upload to itch.io.
+
+  During testing I used the dev server you already had running on port 5173. I
+  deleted my temporary check files, and the preview server I started myself is
+  stopped.
+
+  ---
+
+  ⚠️ Next step: run /export ai-logs/claude-kit-1217-05.txt first, then tell me
+  to commit and push. Here's the commit message I'll use:
+
+  Session 11 (Final Polish): humanoid rig hinges, folded chicken wings, vivid 
+  lighting, QTE grace period, loading bar, README
+
+  - GLB audit: farmer/Player/chicken/caterpillar .glb ship 0 animation clips -> 
+  procedural rig is the animation
+  - ClipPlayer: single/unnamed-clip fallback (loops the first clip for active 
+  states, timeScale by speed)
+  - Humanoid rig: elbow (ForeArm) + knee (Leg) hinge drivers; boxer guard / jab 
+  for Human, bent free arm for Farmer
+  - Chicken: wings (mixamorig:LeftArm/RightArm) folded 80% down via partial 
+  hangDownDriver, still flap
+  - QTE escape: biter stunned 3.8 s (chicken.escapeStunTime) + 2.8 s grace 
+  (qte.graceTime): other chickens & farmer calm down, caterpillar soft golden 
+  pulse
+  - Lighting: exposure 1.0, far clear-blue fog, warm #FFE6B0 sun, tight shadow 
+  frustum, hemi #7CC4FF/#6B4A30
+  - Colours: vivid sky gradient, whiter clouds, deeper warm soil, fresher 
+  grass/tree/cabbage greens
+  - Title: 0-100% "Loading 3D Farm..." bar, frosted cream backdrop-blur card
+  - Restart: BGM fades and restarts from the top (setMusic restart flag), 
+  grace/stun state reset
+  - README.md: story/theme, 3 phases, controls, tech stack, run/build/itch.io, 
+  ai-logs layout
+
+  Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+✻ Brewed for 15m 30s · done 10:10 AM

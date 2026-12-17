@@ -52,6 +52,9 @@ export class Caterpillar {
     this.invuln = 0;
     this.push = { x: 0, z: 0 };
     this.flash = 0;
+    this.grace = 0;
+    this.graceLit = false;
+    this.setFlash(0);
     this.chomp = 0;
     this.squash = 0;
     this.held = false;
@@ -222,13 +225,30 @@ export class Caterpillar {
     if (this.flash > 0) {
       this.flash -= dt;
       this.setFlash(this.flash > 0 ? 1 : 0);
+    } else if (this.grace > 0) {
+      // grace period: gentle warm glow pulsing ~3x a second (fades out with the last half second)
+      const k = (0.5 + 0.5 * Math.sin(time * 19)) * Math.min(1, this.grace * 2);
+      this.setGlow(k);
+      this.graceLit = true;
+    } else if (this.graceLit) {
+      this.graceLit = false;
+      this.setFlash(0);
     }
     if (this.invuln > 0) this.invuln -= dt;
-    root.visible = !this.hiddenByScript && (this.invuln <= 0 || Math.floor(this.invuln * 12) % 2 === 0);
+    const blinkOff = this.invuln > 0 && this.grace <= 0 && Math.floor(this.invuln * 12) % 2 !== 0;
+    root.visible = !this.hiddenByScript && !blinkOff;
   }
 
   /** Set by cinematics to keep the model hidden. */
   hiddenByScript = false;
+  /** Set by the Game: seconds left of the post-QTE grace period (soft golden pulse, no hard blink). */
+  grace = 0;
+
+  private graceLit = false;
+
+  private setGlow(v: number): void {
+    for (const m of this.model.materials) m.emissive.setRGB(v * 0.55, v * 0.48, v * 0.22);
+  }
 
   private setFlash(v: number): void {
     for (const m of this.model.materials) m.emissive.setRGB(v * 0.9, v * 0.15, v * 0.1);

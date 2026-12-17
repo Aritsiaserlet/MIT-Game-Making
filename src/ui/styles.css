@@ -1382,7 +1382,60 @@ kbd {
   visibility: visible;
 }
 .title-screen {
-  background: radial-gradient(ellipse at center, rgba(255, 248, 232, 0.82) 0%, rgba(255, 245, 224, 0.42) 58%, rgba(66, 36, 20, 0.12) 100%);
+  /* Session 11: lighter full-screen wash (the vivid farm shows through); readability comes from the frosted card */
+  background: radial-gradient(ellipse at center, rgba(255, 248, 232, 0.34) 0%, rgba(255, 245, 224, 0.12) 60%, rgba(66, 36, 20, 0.14) 100%);
+}
+/* Frosted cream panel behind the title text: crisp and legible on projectors / bright screens */
+.title-screen .card {
+  background: rgba(255, 249, 236, 0.68);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  border-radius: 30px;
+  box-shadow: 0 14px 40px rgba(74, 43, 24, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  max-height: calc(100% - 24px);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .title-screen .card {
+    background: rgba(255, 249, 236, 0.9);
+  }
+}
+/* Title-screen .glb loading progress (hidden once the farm is ready) */
+.load {
+  width: min(340px, 86%);
+  margin: 6px auto 12px;
+  text-align: center;
+  transition: opacity 0.35s, max-height 0.35s, margin 0.35s;
+  max-height: 60px;
+  overflow: hidden;
+}
+.load.done {
+  opacity: 0;
+  max-height: 0;
+  margin: 0 auto;
+}
+.load-bar {
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(74, 43, 24, 0.14);
+  border: 2px solid var(--cocoa);
+  box-shadow: inset 0 2px 3px rgba(74, 43, 24, 0.25);
+  overflow: hidden;
+}
+.load-bar i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--sheen), var(--leaf-grad);
+  transition: width 0.25s ease-out;
+}
+.load-text {
+  display: block;
+  margin-top: 5px;
+  font: 700 14px var(--font-body);
+  color: var(--ink);
+  letter-spacing: 0.3px;
 }
 .card {
   max-width: 660px;

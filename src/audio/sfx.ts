@@ -942,11 +942,15 @@ class Sfx {
   }
 
   // ---- BGM (#1-#3) -------------------------------------------------------------------
-  /** Switch background music (fades out the old track first). 0 = stop. */
-  setMusic(t: MusicTrack): void {
+  /**
+   * Switch background music (fades out the old track first). 0 = stop. Only one track source ever exists
+   * (startTrack stops the previous one), so tracks never overlap. `restart` = replay from the top even if
+   * `t` is already playing (Play Again / Restart).
+   */
+  setMusic(t: MusicTrack, restart = false): void {
     if (!this.ctx || !this.musicBus) return;
     const target = this.pendingTrack ?? this.track;
-    if (t === target) return;
+    if (t === target && !restart) return;
     const now = this.ctx.currentTime;
     this.musicBus.gain.cancelScheduledValues(now);
     this.musicBus.gain.setTargetAtTime(0, now, 0.12);

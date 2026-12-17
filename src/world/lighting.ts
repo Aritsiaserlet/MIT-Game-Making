@@ -1,43 +1,64 @@
 import * as THREE from 'three';
 
-/** Pastel cozy-farm sky: bright blue overhead, soft blue-cream at the horizon (= fog colour). */
-export const SKY_TOP = 0x6cbcf2;
-export const SKY_MID = 0xa9dcf7;
-export const SKY_HORIZON = 0xe8f1e4;
+/**
+ * ▶ Session 11 — vivid storybook sky: saturated blue overhead fading to a clear pale blue at the horizon
+ * (= fog colour, so distant hills melt into the sky instead of into a milky white haze).
+ */
+export const SKY_TOP = 0x3d98ec;
+export const SKY_MID = 0x7cc4ff;
+export const SKY_HORIZON = 0xc6e6ff;
 
 /**
- * Warm golden daylight: hemisphere fill + soft shadow-casting sun + gradient sky dome +
- * blue-cream distance fog. (Renderer uses PCFSoftShadowMap + ACESFilmic tone mapping, see loop.ts.)
+ * ▶ LIGHTING TUNING (Session 11: warm sun vs. cool sky for crisp contrast).
+ * Warm golden sun (#FFE6B0) casting the shadows, a cooler and weaker sky/earth hemisphere fill
+ * (#7CC4FF sky, #6B4A30 warm earth) so the shaded side reads clearly darker and slightly blue,
+ * a gradient sky dome and far, clear-blue distance fog. Renderer: ACESFilmic @ exposure 1.0 (loop.ts).
  */
-export function setupLighting(scene: THREE.Scene): { sun: THREE.DirectionalLight } {
-  scene.background = new THREE.Color(SKY_HORIZON);
-  // Fog starts past the field so gameplay stays crisp; hills, trees and the windmill fade softly.
-  scene.fog = new THREE.Fog(SKY_HORIZON, 38, 115);
+export const LIGHTING = {
+  sunColor: 0xffe6b0,
+  sunIntensity: 3.1,
+  /** Lower, side-on sun angle (≈ 42° elevation) for longer, more readable shadows. */
+  sunPos: [22, 26, 12] as const,
+  hemiSky: 0x7cc4ff,
+  hemiGround: 0x6b4a30,
+  hemiIntensity: 1.05,
+  fogNear: 55,
+  fogFar: 170,
+};
 
-  // sky-blue from above, warm sunlit-grass bounce from below
-  const hemi = new THREE.HemisphereLight(0xd6ecff, 0xb39a5e, 1.45);
+export function setupLighting(scene: THREE.Scene): { sun: THREE.DirectionalLight } {
+  const L = LIGHTING;
+  scene.background = new THREE.Color(SKY_HORIZON);
+  // Fog starts well past the field so the crops and hills stay saturated; only the far horizon fades.
+  scene.fog = new THREE.Fog(SKY_HORIZON, L.fogNear, L.fogFar);
+
+  // cool sky-blue fill from above, warm earth bounce from below (kept low for light/shadow contrast)
+  const hemi = new THREE.HemisphereLight(L.hemiSky, L.hemiGround, L.hemiIntensity);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xffe0a8, 2.9);
-  sun.position.set(20, 30, 16);
+  const sun = new THREE.DirectionalLight(L.sunColor, L.sunIntensity);
+  sun.position.set(...L.sunPos);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const s = sun.shadow.camera;
-  // covers the fenced field plus the scarecrow / banner / carrot box just outside it
-  s.left = -28;
-  s.right = 28;
-  s.top = 28;
-  s.bottom = -28;
-  s.near = 1;
-  s.far = 95;
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 3; // soft PCF edges
+  // Tight fit (light space) around the fenced field (±17) + scarecrow / banner / carrot box (|x| ≤ 20.5),
+  // computed for sunPos above: ~35% more shadow texels per metre than the old ±28 box -> crisper shadows.
+  // ▶ If you move the sun, re-check these so nothing near the fence loses its shadow.
+  s.left = -25.5;
+  s.right = 25.5;
+  s.top = 21.5;
+  s.bottom = -21.5;
+  s.near = 14;
+  s.far = 57;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.025;
+  // three r18x removed PCFSoftShadowMap (it silently falls back to PCF); PCF + radius gives the soft edge
+  sun.shadow.radius = 2.5;
   scene.add(sun);
   scene.add(sun.target);
 
-  // faint warm rim light from the opposite side so shaded faces aren't flat grey
-  const fill = new THREE.DirectionalLight(0xffd9c0, 0.35);
+  // faint cool bounce from the opposite side so shaded faces keep some shape (not pure flat colour)
+  const fill = new THREE.DirectionalLight(0xbfdcff, 0.3);
   fill.position.set(-18, 12, -20);
   scene.add(fill);
 

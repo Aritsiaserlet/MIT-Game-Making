@@ -130,10 +130,11 @@ export function preloadModels(onProgress?: (p: number) => void): Promise<void> {
               resolve();
             },
             (e) => {
-              if (e.lengthComputable && e.total > 0) {
-                progress.set(key, Math.min(0.99, e.loaded / e.total));
-                report();
-              }
+              // some hosts (gzip / chunked, e.g. itch.io's CDN) send no Content-Length: estimate instead,
+              // so the title-screen bar still moves (~63% at 3 MB, capped below 100% until the file is parsed)
+              const p = e.lengthComputable && e.total > 0 ? e.loaded / e.total : 1 - Math.exp(-e.loaded / 3e6);
+              progress.set(key, Math.min(0.95, Math.max(progress.get(key) ?? 0, p)));
+              report();
             },
             (err) => {
               console.warn(`[models] ${spec.file} failed to load, using procedural model`, err);
@@ -300,6 +301,23 @@ const CLIP_ALIASES: Record<AnimState, RegExp[]> = {
 const ONE_SHOT: ReadonlySet<AnimState> = new Set<AnimState>(['attack', 'hit', 'fall']);
 
 /**
+ * ▶ Session 11 — SINGLE / UNNAMED CLIP FALLBACK. Tripo / Mixamo exports often ship one clip with a generic name
+ * ("Take 001", "Animation", "mixamo.com", "Armature|Action"). Those never matched CLIP_ALIASES, so the clip was
+ * loaded but never played. Now, for these "active" states, the file's first clip is looped when no named clip
+ * matches, sped up by the factor below × the entity's speed (walk cadence / punch snap). Idle / hit / fall / etc.
+ * still fall back to the procedural bone animation, so a lone walk cycle never plays while standing still.
+ */
+const FALLBACK_SCALE: Partial<Record<AnimState, number>> = {
+  walk: 1,
+  run: 1.35,
+  attack: 1.7,
+  windup: 0.7,
+  celebrate: 1.2,
+  struggle: 1.6,
+  dodge: 1.6,
+};
+
+/**
  * Per-instance clip player: owns its own AnimationMixer (bound to that clone's skeleton, so the 4 chickens
  * never share or freeze each other's animation) and cross-fades between clips as the state changes.
  */
@@ -308,6 +326,9 @@ export class ClipPlayer {
   private readonly byState = new Map<AnimState, THREE.AnimationAction | null>();
   private current: THREE.AnimationAction | null = null;
   private state: AnimState | null = null;
+  /** timeScale multiplier of the current state (≠ 1 only for single-clip fallback states). */
+  private baseScale = 1;
+  private readonly fallbackFor = new Set<AnimState>();
 
   constructor(
     root: THREE.Object3D,
@@ -323,8 +344,13 @@ export class ClipPlayer {
       clip = this.clips.find((c) => re.test(c.name));
       if (clip) break;
     }
+    if (!clip && this.clips.length > 0 && FALLBACK_SCALE[s] !== undefined) {
+      // generic-named clip: reuse it (looping) for every active state
+      clip = this.clips[0];
+      this.fallbackFor.add(s);
+    }
     const a = clip ? this.mixer.clipAction(clip) : null;
-    if (a && ONE_SHOT.has(s)) {
+    if (a && ONE_SHOT.has(s) && !this.fallbackFor.has(s)) {
       a.setLoop(THREE.LoopOnce, 1);
       a.clampWhenFinished = true;
     }
@@ -347,6 +373,7 @@ export class ClipPlayer {
     if (s === this.state) return this.current !== null;
     this.state = s;
     const next = this.action(s);
+    this.baseScale = this.fallbackFor.has(s) ? (FALLBACK_SCALE[s] ?? 1) : 1;
     const prev = this.current;
     if (!next) {
       // no clip for this state: let the procedural animation take over
@@ -354,11 +381,15 @@ export class ClipPlayer {
       this.current = null;
       return false;
     }
-    if (next === prev) return true;
+    if (next === prev) {
+      // same (fallback) clip shared by two states: keep it running, only the speed changes
+      next.setEffectiveTimeScale(this.baseScale);
+      return true;
+    }
     next.reset();
     next.enabled = true;
     next.setEffectiveWeight(1);
-    next.setEffectiveTimeScale(1);
+    next.setEffectiveTimeScale(this.baseScale);
     next.play();
     if (prev) prev.crossFadeTo(next, fade, false);
     else next.fadeIn(fade);
@@ -368,7 +399,7 @@ export class ClipPlayer {
 
   /** Speed up / slow down the current clip (e.g. walk cycle matched to movement speed). */
   setSpeed(k: number): void {
-    this.current?.setEffectiveTimeScale(k);
+    this.current?.setEffectiveTimeScale(Math.max(0.05, k) * this.baseScale);
   }
 
   update(dt: number): void {
@@ -392,6 +423,7 @@ export function instantiate(key: ModelKey): GlbInstance | null {
   const root = SkeletonUtils.clone(t.root) as THREE.Group;
   let clips: ClipPlayer | null = null;
   if (t.clips.length > 0) {
+    // the mixer is bound to this clone's root, so the clip's track names resolve to *this* clone's bones
     clips = new ClipPlayer(root, t.clips);
     clips.play('idle', 0);
   }
@@ -456,6 +488,12 @@ export class BoneDriver {
     this.bone.quaternion.copy(this.pInv).multiply(_q).multiply(this.p).multiply(this.rest);
   }
 
+  /** Set the bone to rest ∘ (rotation by `angle` around a model-space `axis`) — e.g. an elbow / knee hinge. */
+  applyAxis(axis: THREE.Vector3, angle: number): void {
+    _q.setFromAxisAngle(axis, angle).multiply(this.pre);
+    this.bone.quaternion.copy(this.pInv).multiply(_q).multiply(this.p).multiply(this.rest);
+  }
+
   /** Same as apply() but from raw angles. */
   applyXYZ(x: number, y: number, z: number, gain = 1): void {
     this.apply(_e2.set(x, y, z), gain);
@@ -463,13 +501,29 @@ export class BoneDriver {
 }
 const _e2 = new THREE.Euler();
 
-/** A driver whose `pre` rotation swings a bone chain (start→end) to point straight down. */
+/**
+ * A driver whose `pre` rotation swings a bone chain (start→end) toward straight down.
+ * `amount` 1 = hang fully down (humanoid arms), < 1 = only part of the way (e.g. chicken wings folded
+ * against the body without clipping into it).
+ */
 export function hangDownDriver(
   modelRoot: THREE.Object3D,
   bone: THREE.Object3D,
   end: THREE.Object3D,
+  amount = 1,
 ): BoneDriver {
   const dir = posIn(modelRoot, end).sub(posIn(modelRoot, bone, _v2)).normalize();
   const pre = new THREE.Quaternion().setFromUnitVectors(dir, new THREE.Vector3(0, -1, 0));
+  if (amount < 1) pre.slerp(new THREE.Quaternion(), 1 - amount);
   return new BoneDriver(bone, modelRoot, pre);
+}
+
+/**
+ * Hinge axis (model frame) for an elbow / knee whose segment runs `bone`→`end`: positive angles swing the
+ * segment toward `toward` (e.g. +Z = forward for elbows, -Z = backward for knees).
+ */
+export function hingeAxis(modelRoot: THREE.Object3D, bone: THREE.Object3D, end: THREE.Object3D, toward: THREE.Vector3): THREE.Vector3 {
+  const dir = posIn(modelRoot, end).sub(posIn(modelRoot, bone, _v2)).normalize();
+  const axis = new THREE.Vector3().crossVectors(dir, toward);
+  return axis.lengthSq() > 1e-8 ? axis.normalize() : new THREE.Vector3(1, 0, 0);
 }

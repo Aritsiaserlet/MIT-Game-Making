@@ -106,6 +106,8 @@ export class Chicken {
   private flipDur = 0;
   private flip = 0;
   private flipSlide: P2 = { x: 0, z: 0 };
+  /** Plain-stun length for the current stun (0 = CONFIG.chicken.stunTime). */
+  private stunDur = 0;
   /** Happy hopping after being cured (seconds left). */
   private joy = 0;
   private hop = 0;
@@ -186,6 +188,7 @@ export class Chicken {
     this.recoil = 0;
     this.flipDur = 0;
     this.flip = 0;
+    this.stunDur = 0;
     this.flipSlide = { x: 0, z: 0 };
     this.joy = 0;
     this.hop = 0;
@@ -396,12 +399,13 @@ export class Chicken {
           this.model.head.rotation.z = Math.sin(this.timer * 8) * 0.4;
           this.model.bodyPivot.rotation.z = Math.sin(this.timer * 8) * 0.1;
         }
-        if (this.timer > (this.flipDur > 0 ? this.flipDur : C.stunTime)) {
+        if (this.timer > (this.flipDur > 0 ? this.flipDur : this.stunDur > 0 ? this.stunDur : C.stunTime)) {
           this.model.head.rotation.z = 0;
           this.model.bodyPivot.rotation.z = 0;
           this.model.legL.rotation.x = this.model.legR.rotation.x = 0;
           this.flipDur = 0;
           this.flip = 0;
+          this.stunDur = 0;
           this.returnToRoute();
         }
         break;
@@ -572,18 +576,29 @@ export class Chicken {
     return null;
   }
 
-  /** Called when the player escapes the struggle. */
-  stun(): void {
+  /** Called when the player escapes the struggle. `duration` overrides CONFIG.chicken.stunTime. */
+  stun(duration = 0): void {
     this.flipDur = 0;
     this.staggerDur = 0;
     this.flip = 0;
+    this.stunDur = duration;
     this.setState('stunned');
+  }
+
+  /**
+   * Session 11 grace period: forget the player — any chicken that is alerted / chasing / searching / winding up
+   * goes back to its patrol (stunned, eating, dazed and cured chickens are left alone).
+   */
+  calmDown(): void {
+    const s = this.state;
+    if (s === 'alert' || s === 'chase' || s === 'search' || s === 'windup' || s === 'circle' || s === 'grabbing') this.returnToRoute();
   }
 
   /** Breakout gag: thrown onto its back, feet in the air for `downTime` s, then gets up. */
   knockOver(downTime = 2): void {
     this.setState('stunned');
     this.staggerDur = 0;
+    this.stunDur = 0;
     this.flipDur = downTime + 0.45;
     this.flip = 0;
     // slide backwards (away from where the caterpillar was flung)

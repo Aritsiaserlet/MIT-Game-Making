@@ -183,6 +183,11 @@ export class Farmer {
     this.setState('idle');
   }
 
+  /** Session 11 grace period: stop pursuing / cancel a spray and go back to the patrol sweep. */
+  calmDown(): void {
+    if (this.state === 'pursue' || this.state === 'windup' || this.state === 'spray' || this.state === 'cooldown') this.setState('patrol');
+  }
+
   /** Resume patrolling after a cinematic. */
   resume(): void {
     this.setState('patrol');
@@ -235,6 +240,8 @@ export class Farmer {
     m.legR.rotation.x = -swing * (0.5 + hurry * 0.15);
     m.armL.rotation.x = -swing * (0.4 + hurry * 0.2) * walkK;
     m.armL.rotation.z = 0;
+    // GLB rig: free arm bends more on the forward swing (and when hurrying), like a real stride
+    let elbow = 0.3 + Math.max(0, swing) * 0.35 * walkK + hurry * 0.35;
     // heavy, rolling gait: torso bobs, sways over the planted leg and counter-twists against the stride
     const breathe = Math.sin(this.clock * 1.8) * 0.012;
     let ty = 1.25 + bob * 0.07 * walkK + breathe;
@@ -253,6 +260,7 @@ export class Farmer {
       m.legR.rotation.x = 0.2 * k;
       m.armL.rotation.x = -0.5 * k;
       m.armL.rotation.z = 0.3 * k;
+      elbow = 0.3 + 0.9 * k; // free hand comes up to steady the sprayer
       nod = 0.1 * k;
     } else if (st === 'spray') {
       // rocking back against the pressure of the sprayer, swinging it slightly side to side
@@ -264,12 +272,14 @@ export class Farmer {
       m.legR.rotation.x = 0.2;
       m.armL.rotation.x = -0.6;
       m.armL.rotation.z = 0.35;
+      elbow = 1.2 + Math.sin(t * 18) * 0.05;
     } else if (st === 'cooldown') {
       // catching his breath: shoulders slump, chest heaves
       lean = 0.1 + Math.sin(t * 5) * 0.03;
       ty = 1.22 + Math.sin(t * 5) * 0.015;
       nod = 0.15;
     }
+    if (m.elbowL) m.elbowL.rotation.x += (elbow - m.elbowL.rotation.x) * Math.min(1, dt * 10);
     // "Hey!": jerk upright and push the head forward
     lean -= Math.sin(this.jolt * Math.PI) * 0.18;
     nod += Math.sin(this.jolt * Math.PI) * 0.25;

@@ -20,6 +20,9 @@ export class Menus {
   private readonly parent: HTMLElement;
   private readonly playBtn: HTMLButtonElement;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly load: HTMLDivElement;
+  private readonly loadFill: HTMLElement;
+  private readonly loadText: HTMLElement;
   /** Bound later by the Game (menus exist before the game so the title can show while models load). */
   private h: MenuHandlers | null = null;
 
@@ -47,6 +50,10 @@ export class Menus {
           <span><kbd>Space</kbd> Escape</span>
         </div>
         <p class="tip">Hide <b>behind</b> cabbages · one peck K.O.s a butterfly · dodge anything glowing <b class="red">red</b></p>
+        <div class="load" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="load-bar"><i></i></div>
+          <span class="load-text">Loading 3D Farm... 0%</span>
+        </div>
         <button class="btn primary play">PLAY</button>
       </div>`,
     );
@@ -93,6 +100,9 @@ export class Menus {
       this.h?.onMuteChanged?.(m);
     });
     this.playBtn = this.title.querySelector<HTMLButtonElement>('.play')!;
+    this.load = this.title.querySelector<HTMLDivElement>('.load')!;
+    this.loadFill = this.load.querySelector<HTMLElement>('.load-bar i')!;
+    this.loadText = this.load.querySelector<HTMLElement>('.load-text')!;
     this.playBtn.addEventListener('click', () => {
       if (!this.playBtn.disabled) this.h?.onPlay();
     });
@@ -110,11 +120,20 @@ export class Menus {
     this.muteBtn.innerHTML = muted ? ICONS.soundOff : ICONS.soundOn;
   }
 
-  /** Show a loading message on (and disable) the Play button; `null` restores "Play". */
-  setLoading(text: string | null): void {
-    this.playBtn.disabled = text !== null;
-    this.playBtn.textContent = text ?? 'PLAY';
-    this.playBtn.classList.toggle('loading', text !== null);
+  /**
+   * Title-screen loading progress for the .glb models (0..1): fills the bar + "Loading 3D Farm... 75%" and keeps
+   * PLAY disabled. At 1 it reads "Preparing the farm..." while the scene is built; `null` hides it and enables PLAY.
+   */
+  setLoading(progress: number | null): void {
+    const loading = progress !== null;
+    this.playBtn.disabled = loading;
+    this.playBtn.classList.toggle('loading', loading);
+    this.load.classList.toggle('done', !loading);
+    if (!loading) return;
+    const pct = Math.max(0, Math.min(100, Math.floor(progress * 100)));
+    this.loadFill.style.width = `${pct}%`;
+    this.loadText.textContent = pct >= 100 ? 'Preparing the farm...' : `Loading 3D Farm... ${pct}%`;
+    this.load.setAttribute('aria-valuenow', String(pct));
   }
 
   /** Re-append overlays so they stack above UI created after them (e.g. the HUD). */

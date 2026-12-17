@@ -137,6 +137,11 @@ export const CONFIG = {
     loseSightTime: 1.3,
     grabRange: 0.8,
     stunTime: 2.4,
+    /**
+     * ▶ Session 11: how long the chicken that grabbed you stays stunned after you escape its beak (Phase 1 QTE,
+     * win or lose a heart) — long enough to crawl away and find cover. Spec: 3.5-4.0 s.
+     */
+    escapeStunTime: 3.8,
     radius: 0.45,
     /** Chance per second while patrolling to stop and peck. */
     peckChance: 0.18,
@@ -151,6 +156,12 @@ export const CONFIG = {
     /** Gauge drain per second (gentler, so a brief pause doesn't undo your progress). */
     decayPerSec: 0.05,
     knockback: 3.2,
+    /**
+     * ▶ Session 11: grace period after getting out of the beak — every other chicken and the farmer ignore you
+     * (no SPOTTED, no chase) so a neighbouring chicken can't snatch you straight back. Spec: 2.5-3.0 s.
+     * The caterpillar glows / pulses softly while it lasts.
+     */
+    graceTime: 2.8,
   },
 
   farmer: {

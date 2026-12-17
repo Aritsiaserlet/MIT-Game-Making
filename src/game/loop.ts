@@ -101,6 +101,8 @@ export class Game {
   private trailAcc = 0;
   private winBoomDone = false;
   private qte = { fill: 0, time: 0, chicken: null as Chicken | null, peckT: 0 };
+  /** Session 11: seconds left of the post-QTE grace period (other chickens + farmer ignore the caterpillar). */
+  private graceT = 0;
   /** Distance crawled since the last caterpillar footstep sound. */
   private stepAcc = 0;
   /** Cabbage in reach (Phase 1/2) / being eaten in close-up mode. */
@@ -132,7 +134,8 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // Session 11: 1.0 (was 1.05) — ACES keeps the warm sun from blowing out the pale chickens / sky
+    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(CONFIG.camera.fov, window.innerWidth / window.innerHeight, 0.05, 400);
@@ -229,6 +232,8 @@ export class Game {
     this.chrysalis.visible = false;
 
     this.qte = { fill: 0, time: 0, chicken: null, peckT: 0 };
+    this.graceT = 0;
+    this.cat.grace = 0;
     this.stepAcc = 0;
     this.biteCd = 0;
     this.cureCd = 0;
@@ -263,7 +268,7 @@ export class Game {
     this.menus.hideAll();
     this.setPaused(false);
     this.setPhase('hatching');
-    sfx.setMusic(1);
+    sfx.setMusic(1, true); // restart: fade out whatever was playing and start Phase 1's BGM from the top
     this.syncHud();
 
     // snap camera behind the egg
@@ -396,7 +401,9 @@ export class Game {
 
   private get target(): ChickenTarget {
     const live = this.phase === 'playing' || this.phase === 'eating';
-    return { pos: this.body.pos, visible: live, grabbable: live && this.body.invuln <= 0 };
+    // grace period after escaping a beak: invisible to every enemy, so nobody spots / chases / grabs you
+    const seen = live && this.graceT <= 0;
+    return { pos: this.body.pos, visible: seen, grabbable: seen && this.body.invuln <= 0 };
   }
 
   private update(dt: number): void {
@@ -409,6 +416,10 @@ export class Game {
     this.hud.update(dt);
     if (this.phase !== 'title') sfx.ambient(dt);
     if (this.phase !== 'eating') this.hud.setDanger(0, dt);
+    if (this.graceT > 0 && this.phase !== 'grabbed') {
+      this.graceT = Math.max(0, this.graceT - dt);
+      this.cat.grace = this.graceT;
+    }
 
     switch (this.phase) {
       case 'title':
@@ -788,8 +799,15 @@ export class Game {
     this.cat.knockback(fx, fz, CONFIG.qte.knockback);
     this.cat.resolveCollisions(this.cabbages);
     this.cat.invuln = CONFIG.player.invulnTime;
-    if (knockOver) ch.knockOver(2);
-    else ch.stun();
+    // Session 11: the biter stays down longer (CONFIG.chicken.escapeStunTime; knockOver adds a 0.45 s get-up)…
+    const stunFor = CONFIG.chicken.escapeStunTime;
+    if (knockOver) ch.knockOver(Math.max(0.5, stunFor - 0.45));
+    else ch.stun(stunFor);
+    // …and a grace period where every other chicken + the farmer forget you, so you can reach cover
+    this.graceT = CONFIG.qte.graceTime;
+    this.cat.grace = this.graceT;
+    for (const other of this.chickens) if (other !== ch) other.calmDown();
+    this.farmer.calmDown();
     this.hud.setQte(false);
     this.setPhase('playing');
   }
