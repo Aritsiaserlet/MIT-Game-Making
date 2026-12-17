@@ -222,13 +222,12 @@ export const CONFIG = {
     /** ▶ Session 9: ~36-37% faster + snappier than before (5.6 / 3 / 3.8), well clear of chicken.chaseSpeed. */
     speed: 7.6,
     backSpeed: 4.1,
-    turnSpeed: 5.2,
-    /** Throttle response (higher = reaches top speed sooner). ▶ Session 15: 9 -> 12 (camera-relative flight). */
-    accel: 12,
+    /** ▶ Hotfix: A/D turn rate (rad/s) for tank-style flight. Was 5.2. */
+    turnSpeed: 5.5,
+    /** Throttle response (higher = reaches top speed sooner). ▶ Hotfix: 12 -> 14. */
+    accel: 14,
     /** ▶ Session 15: braking response when no key is held (higher = stops sooner, no sliding). */
     brake: 16,
-    /** ▶ Session 15: how fast the head turns to face the flight direction. */
-    faceTurn: 12,
     /** Turn-input smoothing (higher = changes direction sooner). Was 12. */
     turnResponse: 18,
     hoverHeight: 1.1,

@@ -1,0 +1,174 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Hotfix ด่วน (Phase 2 ผีเสื้อหันหน้า + กล้องหมุนตาม):                                  
+  ใน src/game/loop.ts บรรทัด 1919 กล้อง Phase 2 ถูกล็อกไว้ที่ this.camYaw              
+  ทำให้หันมุมมองไม่ได้                                                               
+  ให้แก้กลับเป็นแบบ W/S บินเดินหน้า-ถอยหลัง และ A/D หันซ้าย-ขวา (เหมือน Phase 1            
+  แต่ตอบสนองไวและคล่องตัวมาก: turnSpeed ~5.5, accel ~14, brake ~16) และแก้          
+  src/game/loop.ts บรรทัด 1919 ให้กล้อง Phase 2 หมุนตาม this.fly.yaw                
+  (this.followCamera(dt, this.fly.pos, this.fly.yaw, ...)) พร้อมให้ Spacebar      
+  Flutter Dodge พุ่งหลบได้ตามทิศที่กด                                                 
+  แก้เสร็จรัน npx tsc --noEmit และ npm run build แล้วหยุดเตือน /export                
+  ai-logs/claude-kit-1217-11.txt เพื่อ commit + push ทันที!                         
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Now the butterfly entity.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Bash(cat > /tmp/patch.py <<'EOF'
+      import re,sys…)
+  ⎿   src/entities/butterflyPlayer.ts | 59 ++++++++++++++++++--------------
+     ---------
+      src/game/config.ts              |  7 ++---
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\butterflyPlayer.ts +26 -33
+      117    }
+      118 
+      119    /**
+      120 -   * Session 15: camera-relative flight. W/A/S/D fly up/left/d
+          -own/right *on screen* (relative to `camYaw`),                 
+      121 -   * diagonals blend; the body smoothly turns its head toward 
+          -the travel direction and brakes fast on release.              
+      120 +   * Hotfix: tank-style flight like Phase 1, but much snappier
+          +. W/S fly forward/back along the butterfly's                  
+      121 +   * heading, A/D turn it left/right; the Phase 2 camera follo
+          +ws `yaw`, so steering also swings the view.                   
+      122     */
+      123 -  move(dt: number, input: Input, camYaw: number): void {      
+      123 +  move(dt: number, input: Input): void {                      
+      124      const B = CONFIG.butterfly;
+      125 -    const wish = this.wishDir(input, camYaw);                 
+      126 -    const moving = wish.x !== 0 || wish.z !== 0;              
+      127 -    // snappy accel, even snappier braking (no ice-skating)   
+      128 -    const k = 1 - Math.exp(-(moving ? B.accel : B.brake) * dt)
+          -;                                                             
+      129 -    this.vel.x += (wish.x * B.speed - this.vel.x) * k;        
+      130 -    this.vel.z += (wish.z * B.speed - this.vel.z) * k;        
+      131 -    this.speed = Math.hypot(this.vel.x, this.vel.z);          
+      132 -    // face the flight direction (smooth); `turn` = normalised
+          - yaw rate, drives the bank + wing tilt                        
+      133 -    // Hotfix: steer toward the held direction immediately (in
+          -tent), the dash while dodging, otherwise the                  
+      134 -    // actual velocity — so the head always points where it's 
+          -really flying, from the very first frame                      
+      125 +    let turnIn = 0;                                           
+      126 +    let f = 0;                                                
+      127 +    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) tur
+          +nIn += 1;                                                     
+      128 +    if (input.isDown('KeyD') || input.isDown('ArrowRight')) tu
+          +rnIn -= 1;                                                    
+      129 +    if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 
+          +1;                                                            
+      130 +    if (input.isDown('KeyS') || input.isDown('ArrowDown')) f -
+          += 1;                                                          
+      131      const prevYaw = this.yaw;
+      136 -    let hx = 0;                                               
+      137 -    let hz = 0;                                               
+      138 -    if (this.dodgeT > 0) {                                    
+      139 -      hx = this.dodgeDir.x;                                   
+      140 -      hz = this.dodgeDir.z;                                   
+      141 -    } else if (moving) {                                      
+      142 -      hx = wish.x;                                            
+      143 -      hz = wish.z;                                            
+      144 -    } else if (this.speed > 0.4) {                            
+      145 -      hx = this.vel.x;                                        
+      146 -      hz = this.vel.z;                                        
+      147 -    }                                                         
+     … +48 lines (ctrl+o to expand)
+  ⎿  Updated src\game\config.ts +4 -3
+      222      /** ▶ Session 9: ~36-37% faster + snappier than before (5.
+           6 / 3 / 3.8), well clear of chicken.chaseSpeed. */
+      223      speed: 7.6,
+      224      backSpeed: 4.1,
+      225 -    turnSpeed: 5.2,                                           
+      226 -    /** Throttle response (higher = reaches top speed sooner).
+          - ▶ Session 15: 9 -> 12 (camera-relative flight). */           
+      227 -    accel: 12,                                                
+      225 +    /** ▶ Hotfix: A/D turn rate (rad/s) for tank-style flight.
+          + Was 5.2. */                                                  
+      226 +    turnSpeed: 5.5,                                           
+      227 +    /** Throttle response (higher = reaches top speed sooner).
+          + ▶ Hotfix: 12 -> 14. */                                       
+      228 +    accel: 14,                                                
+      229      /** ▶ Session 15: braking response when no key is held (hi
+           gher = stops sooner, no sliding). */
+      230      brake: 16,
+      231      /** ▶ Session 15: how fast the head turns to face the flig
+           ht direction. */
+  ⎿  Updated src\game\loop.ts +4 -5
+      887      this.cureCd -= dt;
+      888 
+      889      // Session 15: camera-relative flight + dodge (WASD = scre
+           en directions)
+      890 -    if (this.input.wasPressed('Space') && this.fly.tryDodge(th
+          -is.input, this.camYaw)) this.onFlutterDodge();                
+      890 +    if (this.input.wasPressed('Space') && this.fly.tryDodge(th
+          +is.input)) this.onFlutterDodge();                             
+      891      // Session 13: WASD has priority over feeding — cancel the
+            feeding dive instantly so the butterfly flies off
+      892      if (this.moveHeld()) this.fly.cancelFeed();
+      893 -    this.fly.move(dt, this.input, this.camYaw);               
+      893 +    this.fly.move(dt, this.input);                            
+      894      for (const o of this.farm.obstacles) pushOutOfCircle(this.
+           fly.pos, B.radius, o.pos, o.r);
+      895      this.emitGoldTrail(dt);
+      896      if (this.fly.dodging) this.emitDodgeDust();
+     ...
+      1914      const C = CONFIG.camera;
+      1915      const s = this.run.stage;
+      1916      if (s === 1) this.followCamera(dt, this.cat.pos, this.cat
+            .yaw, C.distance, C.height, C.lookAhead, 0.4);
+      1917 -    // Session 15: the Phase 2 camera keeps its heading (only
+           - follows the position), so W/A/S/D always map to             
+      1918 -    // the same screen directions — following the butterfly's
+           - yaw would make A/D fly in circles                           
+      1919 -    else if (s === 2) this.followCamera(dt, this.fly.pos, thi
+           -s.camYaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8); 
+      1917 +    // Hotfix: the Phase 2 camera swings round behind the but
+           +terfly's heading (A/D turn the view, like Phase 1)           
+      1918 +    else if (s === 2) this.followCamera(dt, this.fly.pos, thi
+           +s.fly.yaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
+      1919      else this.followCamera(dt, this.human.pos, this.human.yaw
+            , C.humanDistance, C.humanHeight, 2.4, 1.2);
+      1920    }
+      1921 
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+● Bash(sed -i '4s/clamp, dampAngle, wrapAngle/clamp, wrapAngle/'
+      src/entities/butterflyPlayer.ts; npx tsc --noEmit && echo TSC_OK && npm
+      run build 2>&1 | tail -8)
+  ⎿  TSC_OK
+     rendering chunks...
+     computing gzip size...
+     … +6 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\entities\butterflyPlayer.ts
+
+● แก้ Phase 2 เสร็จแล้วครับ ตอนนี้ผีเสื้อบังคับแบบ Phase 1 คือ W/S บินเดินหน้า-ถอยหลัง A/D
+  หันซ้าย-ขวา และกล้องหมุนตามทิศที่ผีเสื้อหันแล้ว npx tsc --noEmit ผ่าน และ npm run build
+  สำเร็จ แต่ผมยังไม่ได้เปิดเกมลองเล่นจริงครับ
+
+  ที่เปลี่ยน
+  - src/entities/butterflyPlayer.ts: A/D หมุนตัวผีเสื้อที่ turnSpeed 5.5 W/S
+    เร่งไปข้างหน้าหรือถอยหลังตามทิศที่หัวชี้อยู่ ปล่อยปุ่มแล้วเบรกหยุดเร็ว ไม่ไถล
+    ท่าเอียงปีกตอนเลี้ยวยังทำงานเหมือนเดิม
+  - Flutter Dodge (Spacebar): พุ่งหลบตามปุ่มที่กดเทียบกับทิศที่ผีเสื้อหันอยู่ W พุ่งไปหน้า S ถอยหลัง
+    A/D พุ่งข้าง ถ้าไม่กดปุ่มไหนจะพุ่งไปข้างหน้า ระหว่างพุ่งหลบตัวผีเสื้อไม่หมุน กล้องจึงไม่สะบัด
+  - src/game/loop.ts: กล้อง Phase 2 หมุนตาม this.fly.yaw แล้ว และตัดพารามิเตอร์ camYaw
+    ออกจาก move() กับ tryDodge()
+  - src/game/config.ts: turnSpeed 5.2 → 5.5, accel 12 → 14, brake 16 คงเดิม
+    - ผมลบ faceTurn ออกด้วย เพราะเป็นค่าของระบบบังคับแบบเดิมและไม่มีโค้ดไหนใช้แล้ว
+
+  ตามที่สั่งไว้ ผมหยุดก่อน commit ครับ รัน /export ai-logs/claude-kit-1217-11.txt ได้เลย
+  แล้วบอกผมเพื่อ commit + push ต่อทันที
+
+✻ Baked for 1m 5s · done 12:26 PM

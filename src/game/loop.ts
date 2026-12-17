@@ -887,10 +887,10 @@ export class Game {
     this.cureCd -= dt;
 
     // Session 15: camera-relative flight + dodge (WASD = screen directions)
-    if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input, this.camYaw)) this.onFlutterDodge();
+    if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input)) this.onFlutterDodge();
     // Session 13: WASD has priority over feeding — cancel the feeding dive instantly so the butterfly flies off
     if (this.moveHeld()) this.fly.cancelFeed();
-    this.fly.move(dt, this.input, this.camYaw);
+    this.fly.move(dt, this.input);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.fly.pos, B.radius, o.pos, o.r);
     this.emitGoldTrail(dt);
     if (this.fly.dodging) this.emitDodgeDust();
@@ -1914,9 +1914,8 @@ export class Game {
     const C = CONFIG.camera;
     const s = this.run.stage;
     if (s === 1) this.followCamera(dt, this.cat.pos, this.cat.yaw, C.distance, C.height, C.lookAhead, 0.4);
-    // Session 15: the Phase 2 camera keeps its heading (only follows the position), so W/A/S/D always map to
-    // the same screen directions — following the butterfly's yaw would make A/D fly in circles
-    else if (s === 2) this.followCamera(dt, this.fly.pos, this.camYaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
+    // Hotfix: the Phase 2 camera swings round behind the butterfly's heading (A/D turn the view, like Phase 1)
+    else if (s === 2) this.followCamera(dt, this.fly.pos, this.fly.yaw, C.butterflyDistance, C.butterflyHeight, 2.2, 0.8);
     else this.followCamera(dt, this.human.pos, this.human.yaw, C.humanDistance, C.humanHeight, 2.4, 1.2);
   }
 

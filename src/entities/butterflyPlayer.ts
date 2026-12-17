@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createBatWeapon, createButterfly, type BatModel, type ButterflyModel } from '../assets/modelFactory';
 import { CONFIG } from '../game/config';
-import { clamp, dampAngle, wrapAngle, yawTo, type P2 } from '../game/collision';
+import { clamp, wrapAngle, yawTo, type P2 } from '../game/collision';
 import type { Input } from '../game/input';
 
 /** Soft round glow texture shared by every aura sprite. */
@@ -117,35 +117,28 @@ export class ButterflyPlayer {
   }
 
   /**
-   * Session 15: camera-relative flight. W/A/S/D fly up/left/down/right *on screen* (relative to `camYaw`),
-   * diagonals blend; the body smoothly turns its head toward the travel direction and brakes fast on release.
+   * Hotfix: tank-style flight like Phase 1, but much snappier. W/S fly forward/back along the butterfly's
+   * heading, A/D turn it left/right; the Phase 2 camera follows `yaw`, so steering also swings the view.
    */
-  move(dt: number, input: Input, camYaw: number): void {
+  move(dt: number, input: Input): void {
     const B = CONFIG.butterfly;
-    const wish = this.wishDir(input, camYaw);
-    const moving = wish.x !== 0 || wish.z !== 0;
-    // snappy accel, even snappier braking (no ice-skating)
-    const k = 1 - Math.exp(-(moving ? B.accel : B.brake) * dt);
-    this.vel.x += (wish.x * B.speed - this.vel.x) * k;
-    this.vel.z += (wish.z * B.speed - this.vel.z) * k;
-    this.speed = Math.hypot(this.vel.x, this.vel.z);
-    // face the flight direction (smooth); `turn` = normalised yaw rate, drives the bank + wing tilt
-    // Hotfix: steer toward the held direction immediately (intent), the dash while dodging, otherwise the
-    // actual velocity — so the head always points where it's really flying, from the very first frame
+    let turnIn = 0;
+    let f = 0;
+    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) turnIn += 1;
+    if (input.isDown('KeyD') || input.isDown('ArrowRight')) turnIn -= 1;
+    if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 1;
+    if (input.isDown('KeyS') || input.isDown('ArrowDown')) f -= 1;
     const prevYaw = this.yaw;
-    let hx = 0;
-    let hz = 0;
-    if (this.dodgeT > 0) {
-      hx = this.dodgeDir.x;
-      hz = this.dodgeDir.z;
-    } else if (moving) {
-      hx = wish.x;
-      hz = wish.z;
-    } else if (this.speed > 0.4) {
-      hx = this.vel.x;
-      hz = this.vel.z;
-    }
-    if (hx !== 0 || hz !== 0) this.yaw = wrapAngle(dampAngle(this.yaw, Math.atan2(hx, hz), B.faceTurn, dt));
+    this.yaw = wrapAngle(this.yaw + turnIn * B.turnSpeed * dt);
+    // snappy throttle, even snappier braking (no ice-skating)
+    const target = f > 0 ? B.speed : f < 0 ? -B.backSpeed : 0;
+    const k = 1 - Math.exp(-(f !== 0 ? B.accel : B.brake) * dt);
+    const fx = Math.sin(this.yaw);
+    const fz = Math.cos(this.yaw);
+    this.vel.x += (fx * target - this.vel.x) * k;
+    this.vel.z += (fz * target - this.vel.z) * k;
+    this.speed = Math.hypot(this.vel.x, this.vel.z);
+    // `turn` = normalised yaw rate, drives the bank + wing tilt
     const rate = dt > 0 ? wrapAngle(this.yaw - prevYaw) / dt : 0;
     this.turn += (clamp(rate / B.turnSpeed, -1, 1) - this.turn) * (1 - Math.exp(-B.turnResponse * dt));
     // Flutter Dodge dash: fast burst that eases out
@@ -170,8 +163,8 @@ export class ButterflyPlayer {
     this.pos.z = clamp(this.pos.z, -lim, lim);
   }
 
-  /** Unit world-space direction of the held W/A/S/D (screen-relative to `camYaw`), or (0, 0). */
-  private wishDir(input: Input, camYaw: number): P2 {
+  /** Unit world-space direction of the held W/A/S/D relative to the butterfly's heading, or (0, 0). */
+  private wishDir(input: Input): P2 {
     let f = 0;
     let side = 0;
     if (input.isDown('KeyW') || input.isDown('ArrowUp')) f += 1;
@@ -183,8 +176,8 @@ export class ButterflyPlayer {
       out.x = out.z = 0;
       return out;
     }
-    const s = Math.sin(camYaw);
-    const c = Math.cos(camYaw);
+    const s = Math.sin(this.yaw);
+    const c = Math.cos(this.yaw);
     // forward = (sin, cos); left = (cos, -sin)
     const x = s * f + c * side;
     const z = c * f - s * side;
@@ -208,11 +201,11 @@ export class ButterflyPlayer {
    * Spacebar Flutter Dodge toward the held WASD direction (W fwd, S back, A left, D right, combos blend;
    * nothing held = forward). Grants i-frames. Returns false while on cooldown.
    */
-  tryDodge(input: Input, camYaw: number): boolean {
+  tryDodge(input: Input): boolean {
     const D = CONFIG.butterfly.dodge;
     if (this.dodgeCd > 0 || this.scripted) return false;
-    // Session 15: dash toward the held screen direction (same mapping as flight); nothing held = facing
-    const w = this.wishDir(input, camYaw);
+    // dash toward the held direction relative to the heading (W fwd, S back, A left, D right); nothing held = facing
+    const w = this.wishDir(input);
     let x = w.x;
     let z = w.z;
     if (x === 0 && z === 0) {
