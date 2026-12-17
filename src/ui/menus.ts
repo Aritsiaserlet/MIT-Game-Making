@@ -47,7 +47,7 @@ export class Menus {
         <div class="keys">
           <span><kbd>WASD</kbd> Move</span><span class="sep">·</span>
           <span><kbd>Left-Click</kbd> Eat / Bonk / Punch</span><span class="sep">·</span>
-          <span><kbd>Space</kbd> Escape</span>
+          <span><kbd>Space</kbd> Escape / Dodge</span>
         </div>
         <p class="tip">Hide <b>behind</b> cabbages · one peck K.O.s a butterfly · dodge anything glowing <b class="red">red</b></p>
         <div class="load" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">

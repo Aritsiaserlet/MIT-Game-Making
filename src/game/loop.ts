@@ -559,8 +559,9 @@ export class Game {
 
     // nearest cabbage in chomp range
     this.targetCabbage = this.nearestCabbage(this.cat.pos, CONFIG.player.radius, CONFIG.cabbage.eatRange);
+    // Session 13: WASD has priority — while a move key is held, clicks can't drag you back into eating
     const clicks = this.input.consumeClicks();
-    if (clicks > 0 && this.targetCabbage) {
+    if (clicks > 0 && this.targetCabbage && !this.moveHeld()) {
       this.enterEating(this.targetCabbage);
       return;
     }
@@ -587,6 +588,11 @@ export class Game {
     return best;
   }
 
+  /** Any WASD / arrow key held right now. */
+  private moveHeld(): boolean {
+    return MOVE_KEYS.some((k) => this.input.isDown(k));
+  }
+
   // ---- Close-up eating mode ------------------------------------------------
   private enterEating(c: Cabbage): void {
     this.setPhase('eating');
@@ -606,7 +612,7 @@ export class Game {
 
   private updateEatingMode(dt: number): void {
     // Any movement key instantly cancels eating and moves this very frame.
-    if (MOVE_KEYS.some((k) => this.input.isDown(k))) {
+    if (this.moveHeld()) {
       this.exitEating();
       this.updateCaterpillar(dt);
       return;
@@ -841,6 +847,8 @@ export class Game {
     this.cureCd -= dt;
 
     if (this.input.wasPressed('Space') && this.fly.tryDodge(this.input)) this.onFlutterDodge();
+    // Session 13: WASD has priority over feeding — cancel the feeding dive instantly so the butterfly flies off
+    if (this.moveHeld()) this.fly.cancelFeed();
     this.fly.move(dt, this.input);
     for (const o of this.farm.obstacles) pushOutOfCircle(this.fly.pos, B.radius, o.pos, o.r);
     this.emitGoldTrail(dt);
@@ -876,7 +884,7 @@ export class Game {
     if (this.input.consumeClicks() > 0) {
       if (armed) {
         if (this.cureCd <= 0 && !this.fly.swinging) this.swingBat(this.cureTarget);
-      } else if (this.targetCabbage && this.biteCd <= 0) this.chompButterfly(this.targetCabbage);
+      } else if (this.targetCabbage && this.biteCd <= 0 && !this.moveHeld()) this.chompButterfly(this.targetCabbage);
     }
     // the bat comes down this frame: hit the chicken if it's still in reach, otherwise a free whiff
     if (this.fly.takeImpact()) this.resolveBatImpact();
@@ -1196,6 +1204,8 @@ export class Game {
         if (dmg > 0) this.onPunchLanded(dmg, crit);
       } else sfx.whiff();
     }
+    const fist = this.human.takePunchExtend(this.tmpV);
+    if (fist) this.punchFx(fist);
 
     const ev = this.updateEnemies(dt);
     if (this.phase !== 'playing') return;
@@ -1217,6 +1227,15 @@ export class Game {
     }
     this.hud.setObjective(this.objectiveText());
     this.syncHud();
+  }
+
+  /** Session 13: wind lines + a small shock ring + air puff at the fist as the punch snaps out. */
+  private punchFx(fist: THREE.Vector3): void {
+    const fwd = this.human.forward(this.tmpV2);
+    this.effects.windStreaks(fist, fwd, 7, 0xffffff, 0.24);
+    this.effects.wave(fist, { color: 0xfff3d0, from: 0.05, to: 0.5, life: 0.16, billboard: true, opacity: 0.7 });
+    this.effects.wave(fist, { color: 0xffffff, from: 0.05, to: 0.22, life: 0.1, billboard: true, disc: true, opacity: 0.45 });
+    this.particles.burst(fist, { count: 5, color: 0xf4f1ea, speed: 1.4, up: 0.3, size: 0.04, life: 0.3, gravity: 0, drag: 4, translucent: true });
   }
 
   private onPunchLanded(dmg: number, crit: boolean): void {

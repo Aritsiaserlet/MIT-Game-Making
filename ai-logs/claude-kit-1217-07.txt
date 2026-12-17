@@ -1,0 +1,307 @@
+ ▐▛███▛█   Claude Code v2.1.349
+▝▜██████▀  Opus 5.5 · Amazon Bedrock
+ ▝▝   ▝▝   C:\Github\MIT-Game-Making
+
+
+> /clear                                                                        
+
+> Session 13: อัปเดตหน้าเมนู Space Escape/Dodge + อัปเกรด Animation ร่างคนให้เท่ขึ้น +   
+  แก้บั๊กกด WASD หนีตอนกินผักได้ทันทีทั้งหนอนและผีเสื้อ                                       
+                                                                                
+  เป้าหมาย                                                                       
+                                                                                
+  1. อัปเดตข้อความปุ่ม Space บนหน้า Title Screen ให้โชว์ว่า Dodge ได้ด้วย                 
+  2. อัปเกรด Animation ของ Player ร่างคน (Phase 3) ให้ดูมีพลังและเป็นธรรมชาติ           
+  ไม่แข็งหรือดูอ๋อๆ                                                                  
+  3. แก้บั๊กตอนกดคลิกกินผักที่ล็อกไม่ให้เดินได้ ให้กด WASD เดิน/บินหนีได้ทันทีทั้งในร่างหนอนและร่างผีเสื้อ 
+     (อ่านโค้ดเดิมก่อนแก้ทุกครั้ง)                                                      
+                                                                                
+  สิ่งที่ต้องทำ                                                                      
+                                                                                
+  1. อัปเดตปุ่ม Space บนหน้า Title Screen                                           
+                                                                                
+  - เปลี่ยนคำอธิบายปุ่ม Space บนหน้าเมนูเริ่มต้นจาก Escape เป็น Escape / Dodge             
+  เพื่อให้ผู้เล่นรู้ว่าใช้หลบในเฟสผีเสื้อได้ด้วย                                               
+                                                                                
+  2. อัปเกรด Animation ของ Player ร่างคน (Phase 3) ให้ดูเท่และมีพลัง                   
+                                                                                
+  - ตรวจสอบ Animation ของโมเดลร่างคน (ทั้งคลิปใน .glb และ Bone                      
+  ของโครงกระดูก/Procedural Animation) แล้วปรับปรุงให้ขยับดูดีและมีน้ำหนักมากขึ้น:            
+    - ตอนยืนนิ่ง (Idle): ท่าตั้งการ์ดพร้อมสู้ มีจังหวะโยกตัว/หายใจเบาๆ ไม่ยืนทื่อแข็ง             
+    - ตอนเดิน/วิ่ง (Move): โน้มตัวไปข้างหน้านิดๆ มีจังหวะเด้งตัวตามก้าววิ่ง +                  
+  แกว่งไหล่/แขนขาให้สัมพันธ์กับความเร็วเดิน (ถ้าโมเดลมี Bone แขน-ขา                        
+  ให้ช่วยขยับแขนขาสลับจังหวะวิ่งด้วย จะได้ไม่เหมือนตัวละครลอยไถพื้น)                          
+    - ตอนคลิกซ้ายต่อย (Punch): บิดไหล่พุ่งตัวไปข้างหน้าอย่างแรง ชกหมัดซ้าย-ขวาสลับกันชัดเจน     
+  (ถ้ามี Bone แขนให้เหวี่ยงแขนชกจริง) พร้อมเอฟเฟกต์เส้นแรงลม/วงกระแทกเล็กๆ ตรงหมัดตอนชกออก 
+    - ตอนชนะบอส (Victory): ท่ากระโดดดีใจให้สมกับที่ชนะบอส                             
+                                                                                
+  3. แก้บั๊กคลิกกินผักแล้วล็อกเดิน (ทั้งร่างหนอน Phase 1 และร่างผีเสื้อ Phase 2)                
+                                                                                
+  - ปัญหาเดิม: เวลากดคลิกซ้ายกินกะหล่ำปลีอยู่ เกมบล็อกไม่ให้เดินจนกว่าจะหยุดคลิก                
+  - วิธีแก้:                                                                       
+    - ให้ปุ่ม WASD มีลำดับความสำคัญสูงสุด (Priority Override) เหนือสถานะกินผัก ทั้งในร่างหนอน 
+  (Phase 1) และร่างผีเสื้อ (Phase 2)                                                
+    - ทันทีที่ผู้เล่นกดปุ่ม W, A, S, หรือ D (ต่อให้เพิ่งคลิกซ้ายหรือกำลังกดคลิกซ้ายอยู่ก็ตาม) ให้       
+  ยกเลิกสถานะกิน/ล็อกท่ากินทันที, คืนกล้องกลับเป็นมุมปกติ (สำหรับหนอน), และ                   
+  ขยับเดิน/บินหนีได้ทันทีแบบ 0 ดีเลย์                                                    
+    - ในระหว่างที่กำลังกด WASD ค้างอยู่                                                
+  ห้ามให้คลิกซ้ายดึงตัวละครกลับเข้าไปล็อกท่ากินผักจนกว่าผู้เล่นจะปล่อย WASD                      
+                                                                                
+  ข้อห้าม / ขอบเขตที่ห้ามแตะ                                                         
+                                                                                
+  - ห้ามแตะ Animation ของหนอน (caterpillar) และท่าทุบพื้นบอสที่เพิ่งทำเสร็จ               
+  - ห้ามทำให้ระบบ 3 เฟส, ไก่ 4 ตัว, ระบบเสียง 14 รายการ, Loading Bar, หรือ Restart พัง 
+  - คงค่า base: './' ใน vite.config.ts ไว้เหมือนเดิม                                
+                                                                                
+  การตรวจเช็กก่อนจบงาน                                                            
+                                                                                
+  1. รัน npx tsc --noEmit และ npm run build ต้องผ่าน 0 error                       
+  2. สรุปสั้นๆ ว่าปรับ Animation ร่างคนตรงไหนบ้าง และยืนยันว่า WASD ยกเลิกการกินได้ทันทีทั้ง     
+  Phase 1 และ Phase 2                                                           
+  3. จบแล้วหยุดและเตือนให้ฉันรัน /export ai-logs/claude-kit-1217-07.txt ก่อนสั่ง commit  
+  และ push (เขียน Commit Message แบบละเอียดมี bullet เหมือน Session 1)              
+
+  Searched for 2 patterns, ran 4 shell commands (ctrl+o to expand)
+
+● Phase 1 already exits eating on a move key, but a click during movement
+  re-enters the eating lock. Phase 2 has no logical lock; the feeding dive pose
+  is what pins the butterfly, so I'm checking the rest of the animation next. 
+  · summary
+
+  Ran 6 shell commands (ctrl+o to expand)
+
+● Plan is set. Next I'll rewrite HumanPlayer.animate, add a small pool of
+  wind-streak lines in Effects that the punch uses, and fix the eat lock in both
+  phases. First, the effects addition:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Adding the wind-streak effect (a new pool of its own, so the slam code stays
+  untouched):
+
+● Bash(cd src/world && python - <<'EOF'
+      import re…)
+  ⎿  10
+  ⎿  Updated src\world\effects.ts +84
+      35    bounces: number;
+      36  }
+      37 
+      38 +/** Session 13: straight speed-line that shoots along the punch
+         + direction and fades (punch wind streaks). */                  
+      39 +interface Streak {                                             
+      40 +  line: THREE.LineSegments;                                    
+      41 +  mat: THREE.LineBasicMaterial;                                
+      42 +  origin: THREE.Vector3;                                       
+      43 +  dir: THREE.Vector3;                                          
+      44 +  speed: number;                                               
+      45 +  length: number;                                              
+      46 +  life: number;                                                
+      47 +  maxLife: number;                                             
+      48 +}                                                              
+      49 +                                                               
+      50  interface Bolt {
+      51    line: THREE.Line;
+      52    mat: THREE.LineBasicMaterial;
+     ...
+       93    private readonly waves: Wave[] = [];
+       94    private readonly boltPool: Bolt[] = [];
+       95    private readonly bolts: Bolt[] = [];
+       96 +  private readonly streakPool: Streak[] = [];                 
+       97 +  private readonly streaks: Streak[] = [];                    
+       98    private readonly tmp = new THREE.Vector3();
+       99    private readonly side = new THREE.Vector3();
+      100    private readonly up = new THREE.Vector3();
+     ...
+      200      }
+      201    }
+      202 
+      203 +  /**                                                         
+      204 +   * Session 13: wind / speed lines bursting out along `dir` f
+          +rom `at` (the fist on a punch). Each line is                  
+      205 +   * offset sideways around the axis, shoots forward and stret
+          +ches, then fades.                                             
+      206 +   */                                                         
+      207 +  windStreaks(at: THREE.Vector3, dir: THREE.Vector3, count: nu
+          +mber, color = 0xffffff, spread = 0.22): void {                
+      208 +    this.side.set(-dir.z, 0, dir.x);                          
+      209 +    if (this.side.lengthSq() < 1e-4) this.side.set(1, 0, 0);  
+      210 +    this.side.normalize();                                    
+      211 +    this.up.crossVectors(dir, this.side).normalize();         
+      212 +    for (let i = 0; i < count; i++) {                         
+      213 +      const s = this.streakPool.pop() ?? this.makeStreak();   
+     … +80 lines (ctrl+o to expand)
+
+● Now the new human animation. I'm replacing animate() and adding a
+  punch-extension event so the FX fire right when the fist reaches full
+  extension.
+
+● Bash(cd /c/Github/MIT-Game-Making && python - <<'EOF'
+      p='src/entities/human.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿      m.root.rotation.set(0, this.yaw + spin, 0);
+         if (this.invuln > 0) this.invuln -= dt;
+         m.root.visible = this.invuln <= 0 || Math.floor(this.invuln * 12)
+     … +3 lines (ctrl+o to expand)
+  ⎿  1 file changed (binary, mode only, too large, or hidden by a rule or 
+     hook)
+     src\entities\human.ts
+
+● Now the loop: punch FX, plus the eat-lock fixes for both phases.
+
+● Bash(python - <<'EOF'
+      p='src/game/loop.ts'; s=open(p,encoding='utf-8').read()…)
+  ⎿  129:  private readonly tmpV2 = new THREE.Vector3();
+     695:      this.tmpV2.set(c.pos.x + (Math.random() - 0.5) * 0.4, 0.9 *
+     c.scale + 0.3, c.pos.z + (Math.random() - 0.5) * 0.4),
+     … +3 lines (ctrl+o to expand)
+  ⎿  Updated src\entities\butterflyPlayer.ts +12
+      305      }
+      306    }
+      307 
+      308 +  /**                                                         
+      309 +   * Session 13: WASD override — drop out of the feeding dive 
+          +right now (no ease-out), so the butterfly                     
+      310 +   * snaps back to its own position and flies off with zero de
+          +lay.                                                          
+      311 +   */                                                         
+      312 +  cancelFeed(): void {                                        
+      313 +    this.feedHold = 0;                                        
+      314 +    this.feed = 0;                                            
+      315 +    this.dive = 0;                                            
+      316 +    this.chomp = 0;                                           
+      317 +    this.feedYaw = 0;                                         
+      318 +  }                                                           
+      319 +                                                              
+      320    /** Flap, hover bob, bank into turns, armed aura, bat swing,
+            invulnerability blink. */
+      321    animate(dt: number, time: number, charges: number): void {
+      322      const b = this.model;
+  ⎿  Updated src\game\loop.ts +22 -3
+      559 
+      560      // nearest cabbage in chomp range
+      561      this.targetCabbage = this.nearestCabbage(this.cat.pos, CON
+           FIG.player.radius, CONFIG.cabbage.eatRange);
+      562 +    // Session 13: WASD has priority — while a move key is hel
+          +d, clicks can't drag you back into eating                     
+      563      const clicks = this.input.consumeClicks();
+      563 -    if (clicks > 0 && this.targetCabbage) {                   
+      564 +    if (clicks > 0 && this.targetCabbage && !this.moveHeld()) 
+          +{                                                             
+      565        this.enterEating(this.targetCabbage);
+      566        return;
+      567      }
+     ...
+      588      return best;
+      589    }
+      590 
+      591 +  /** Any WASD / arrow key held right now. */                 
+      592 +  private moveHeld(): boolean {                               
+      593 +    return MOVE_KEYS.some((k) => this.input.isDown(k));       
+      594 +  }                                                           
+      595 +                                                              
+      596    // ---- Close-up eating mode -------------------------------
+           -----------------
+      597    private enterEating(c: Cabbage): void {
+      598      this.setPhase('eating');
+     ...
+      612 
+      613    private updateEatingMode(dt: number): void {
+      614      // Any movement key instantly cancels eating and moves thi
+           s very frame.
+      609 -    if (MOVE_KEYS.some((k) => this.input.isDown(k))) {        
+      615 +    if (this.moveHeld()) {                                    
+      616        this.exitEating();
+      617        this.updateCaterpillar(dt);
+      618        return;
+     ...
+      847      this.cureCd -= dt;
+      848 
+      849      if (this.input.wasPressed('Space') && this.fly.tryDodge(th
+           is.input)) this.onFlutterDodge();
+      850 +    // Session 13: WASD has priority over feeding — cancel the
+          + feeding dive instantly so the butterfly flies off            
+      851 +    if (this.moveHeld()) this.fly.cancelFeed();               
+      852      this.fly.move(dt, this.input);
+      853      for (const o of this.farm.obstacles) pushOutOfCircle(this.
+           fly.pos, B.radius, o.pos, o.r);
+      854      this.emitGoldTrail(dt);
+     ...
+      884      if (this.input.consumeClicks() > 0) {
+      885        if (armed) {
+      886          if (this.cureCd <= 0 && !this.fly.swinging) this.swing
+           Bat(this.cureTarget);
+     … +28 lines (ctrl+o to expand)
+  ⎿  Updated src\ui\menus.ts +1 -1
+      47          <div class="keys">
+      48            <span><kbd>WASD</kbd> Move</span><span class="sep">·<
+          /span>
+      49            <span><kbd>Left-Click</kbd> Eat / Bonk / Punch</span>
+          <span class="sep">·</span>
+      50 -          <span><kbd>Space</kbd> Escape</span>                 
+      50 +          <span><kbd>Space</kbd> Escape / Dodge</span>         
+      51          </div>
+      52          <p class="tip">Hide <b>behind</b> cabbages · one peck K
+          .O.s a butterfly · dodge anything glowing <b class="red">red</b
+          ></p>
+      53          <div class="load" role="progressbar" aria-valuemin="0"
+          aria-valuemax="100" aria-valuenow="0">
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Both pass. Last check: whether the README lists the controls too.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All three changes are in, and npx tsc --noEmit and npm run build both pass
+  with 0 errors. I haven't played it in the browser, so the new Phase 3 poses
+  and the WASD fix are untested in-game. Please test them.
+
+  1. Title screen
+
+  - The Space button text now reads Escape / Dodge (src/ui/menus.ts).
+
+  2. Human form animation (src/entities/human.ts)
+
+  Player.glb has no animation clips, so all the movement comes from the bone rig
+  in code, including the elbows and knees.
+  - Idle: a fighting stance with the left foot and left shoulder forward. The
+    body bounces on its toes, breathes, shifts weight between the feet, and the
+    fists move slightly in the guard. The head counter-rotates to stay facing
+    the boss.
+  - Move: the body leans the way it's moving (forward, back-pedalling, or
+    strafing) and bobs on each step. Arms and legs swing opposite each other
+    with the shoulders turning against the hips, scaled to the actual speed.
+    Strafing switches to side-steps.
+    - I fixed an old bug here: each arm used to swing with the leg on the same
+      side, which looked wrong.
+  - Punch: a short pull-back, then the punch snaps out. The shoulders twist hard
+    into it, the arm straightens, the back leg pushes off, the body drops
+    slightly and steps forward. Left and right alternate.
+    - When the fist is fully out, you get speed lines, a small shock ring and an
+      air puff at the fist. This uses a new windStreaks() in
+      src/world/effects.ts with its own separate pool, so the ground-slam code
+      is untouched.
+  - Victory: crouch, jump with fists in the air, then land and absorb the
+    impact. Jumps alternate between both fists up and a single fist pump, and
+    every third jump spins.
+
+  3. WASD cancels eating instantly
+
+  - Phase 1: pressing WASD already cancelled eating and restored the camera. The
+    bug was that a click made while still holding WASD dragged you straight
+    back into eating. Clicks are now ignored while any WASD or arrow key is
+    held.
+  - Phase 2: movement was never locked in code. What held you in place was the
+    feeding pose, which pulls the butterfly down toward the cabbage. WASD now
+    cancels that pose on the same frame (new cancelFeed() in
+    src/entities/butterflyPlayer.ts), and clicks can't start eating while you're
+    moving. The bat swing still works as before.
+
+  The caterpillar animation, the boss ground slam, the 3 phases, the 4 chickens,
+  the sound, the loading bar and Restart weren't touched, and base: './' is
+  still in vite.config.ts.
+
+  ⚠️ Before you ask for a commit and push, run /export 
+  ai-logs/claude-kit-1217-07.txt first. After that I'll write a detailed commit
+  message with bullets, like Session 1.
+
+✻ Baked for 3m 33s · done 10:32 AM

@@ -305,6 +305,18 @@ export class ButterflyPlayer {
     }
   }
 
+  /**
+   * Session 13: WASD override — drop out of the feeding dive right now (no ease-out), so the butterfly
+   * snaps back to its own position and flies off with zero delay.
+   */
+  cancelFeed(): void {
+    this.feedHold = 0;
+    this.feed = 0;
+    this.dive = 0;
+    this.chomp = 0;
+    this.feedYaw = 0;
+  }
+
   /** Flap, hover bob, bank into turns, armed aura, bat swing, invulnerability blink. */
   animate(dt: number, time: number, charges: number): void {
     const b = this.model;

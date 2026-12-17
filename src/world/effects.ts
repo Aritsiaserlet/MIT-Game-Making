@@ -35,6 +35,18 @@ interface Debris {
   bounces: number;
 }
 
+/** Session 13: straight speed-line that shoots along the punch direction and fades (punch wind streaks). */
+interface Streak {
+  line: THREE.LineSegments;
+  mat: THREE.LineBasicMaterial;
+  origin: THREE.Vector3;
+  dir: THREE.Vector3;
+  speed: number;
+  length: number;
+  life: number;
+  maxLife: number;
+}
+
 interface Bolt {
   line: THREE.Line;
   mat: THREE.LineBasicMaterial;
@@ -81,6 +93,8 @@ export class Effects {
   private readonly waves: Wave[] = [];
   private readonly boltPool: Bolt[] = [];
   private readonly bolts: Bolt[] = [];
+  private readonly streakPool: Streak[] = [];
+  private readonly streaks: Streak[] = [];
   private readonly tmp = new THREE.Vector3();
   private readonly side = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
@@ -186,6 +200,36 @@ export class Effects {
     }
   }
 
+  /**
+   * Session 13: wind / speed lines bursting out along `dir` from `at` (the fist on a punch). Each line is
+   * offset sideways around the axis, shoots forward and stretches, then fades.
+   */
+  windStreaks(at: THREE.Vector3, dir: THREE.Vector3, count: number, color = 0xffffff, spread = 0.22): void {
+    this.side.set(-dir.z, 0, dir.x);
+    if (this.side.lengthSq() < 1e-4) this.side.set(1, 0, 0);
+    this.side.normalize();
+    this.up.crossVectors(dir, this.side).normalize();
+    for (let i = 0; i < count; i++) {
+      const s = this.streakPool.pop() ?? this.makeStreak();
+      const a = (i / count) * Math.PI * 2 + Math.random() * 0.6;
+      const r = spread * (0.45 + Math.random() * 0.55);
+      s.origin
+        .copy(at)
+        .addScaledVector(this.side, Math.cos(a) * r)
+        .addScaledVector(this.up, Math.sin(a) * r)
+        .addScaledVector(dir, -0.25 + Math.random() * 0.2);
+      s.dir.copy(dir);
+      s.speed = 5 + Math.random() * 3;
+      s.length = 0.3 + Math.random() * 0.35;
+      s.maxLife = s.life = 0.14 + Math.random() * 0.08;
+      s.mat.color.setHex(color);
+      s.mat.opacity = 0.9;
+      s.line.visible = true;
+      this.placeStreak(s);
+      this.streaks.push(s);
+    }
+  }
+
   update(dt: number, camera: THREE.Camera): void {
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w = this.waves[i];
@@ -217,6 +261,18 @@ export class Effects {
       if (b.rejitter <= 0) this.jitter(b);
       // flicker
       b.mat.opacity = (b.life / b.maxLife) * (Math.random() < 0.25 ? 0.3 : 1);
+    }
+    for (let i = this.streaks.length - 1; i >= 0; i--) {
+      const s = this.streaks[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.line.visible = false;
+        this.streaks.splice(i, 1);
+        this.streakPool.push(s);
+        continue;
+      }
+      s.origin.addScaledVector(s.dir, s.speed * dt);
+      this.placeStreak(s);
     }
     this.updateSlam(dt);
   }
@@ -338,6 +394,11 @@ export class Effects {
       d.mesh.visible = false;
       this.debrisPool.push(d);
     }
+    for (const s of this.streaks) {
+      s.line.visible = false;
+      this.streakPool.push(s);
+    }
+    this.streaks.length = 0;
     this.waves.length = 0;
     this.bolts.length = 0;
     this.cracks.length = 0;
@@ -376,6 +437,29 @@ export class Effects {
     line.renderOrder = 6;
     this.scene.add(line);
     return { line, mat, origin: new THREE.Vector3(), dir: new THREE.Vector3(), length: 1, life: 0, maxLife: 1, rejitter: 0 };
+  }
+
+  private makeStreak(): Streak {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+    const mat = new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const line = new THREE.LineSegments(geo, mat);
+    line.frustumCulled = false;
+    line.renderOrder = 6;
+    this.scene.add(line);
+    return { line, mat, origin: new THREE.Vector3(), dir: new THREE.Vector3(), speed: 0, length: 0.4, life: 0, maxLife: 1 };
+  }
+
+  /** Streak = tail at `origin`, head stretched ahead along `dir` (grows a little as it flies, fades out). */
+  private placeStreak(s: Streak): void {
+    const k = s.life / s.maxLife;
+    const len = s.length * (1.4 - k * 0.6);
+    const attr = s.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    attr.setXYZ(0, s.origin.x, s.origin.y, s.origin.z);
+    this.tmp.copy(s.origin).addScaledVector(s.dir, len);
+    attr.setXYZ(1, this.tmp.x, this.tmp.y, this.tmp.z);
+    attr.needsUpdate = true;
+    s.mat.opacity = 0.9 * k;
   }
 
   /** Re-randomise a bolt's zig-zag so it crackles. */
