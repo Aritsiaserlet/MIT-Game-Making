@@ -95,7 +95,9 @@ export class Game {
   private hiddenPopAt = -10;
   private trailAcc = 0;
   private winBoomDone = false;
-  private qte = { fill: 0, time: 0, chicken: null as Chicken | null };
+  private qte = { fill: 0, time: 0, chicken: null as Chicken | null, peckT: 0 };
+  /** Distance crawled since the last caterpillar footstep sound. */
+  private stepAcc = 0;
   /** Cabbage in reach (Phase 1/2) / being eaten in close-up mode. */
   private targetCabbage: Cabbage | null = null;
   private cureTarget: Chicken | null = null;
@@ -219,7 +221,8 @@ export class Game {
     this.egg.visible = true;
     this.chrysalis.visible = false;
 
-    this.qte = { fill: 0, time: 0, chicken: null };
+    this.qte = { fill: 0, time: 0, chicken: null, peckT: 0 };
+    this.stepAcc = 0;
     this.biteCd = 0;
     this.cureCd = 0;
     this.sprayAccum = 0;
@@ -500,6 +503,12 @@ export class Game {
     this.biteCd -= dt;
 
     this.cat.move(dt, this.input, this.cabbages);
+    // soft "dib-dib" footsteps in time with the crawl
+    this.stepAcc += Math.abs(this.cat.speed) * dt;
+    if (this.stepAcc > 0.6) {
+      this.stepAcc = 0;
+      sfx.caterpillarStep();
+    }
     for (const o of this.farm.obstacles) pushOutOfCircle(this.cat.pos, CONFIG.player.radius, o.pos, o.r);
 
     // nearest cabbage in chomp range
@@ -597,7 +606,7 @@ export class Game {
     const p = this.cat.pos;
     let level = 0;
     for (const ch of this.chickens) {
-      if (!ch.hostile || ch.state === 'stunned') continue;
+      if (!ch.hostile || ch.state === 'stunned' || ch.state === 'dazed') continue;
       const d = dist2D(ch.pos, p);
       let l = d < E.dangerRange ? 1 - d / E.dangerRange : 0;
       if (ch.alerted) l = Math.max(l, E.alertedDanger);
@@ -669,11 +678,12 @@ export class Game {
   private startGrab(ch: Chicken): void {
     this.setPhase('grabbed');
     this.hud.setDanger(0, 0);
-    this.qte = { fill: 0, time: CONFIG.qte.duration, chicken: ch };
+    this.qte = { fill: 0, time: CONFIG.qte.duration, chicken: ch, peckT: 0.35 };
     this.cat.held = true;
     this.cat.speed = 0;
     this.targetCabbage = null;
     sfx.grabbed();
+    sfx.peck();
     this.hud.setStealth(false, true);
     this.hud.setQte(true, 0, 1);
   }
@@ -693,6 +703,12 @@ export class Game {
     }
     this.qte.fill = Math.max(0, this.qte.fill - Q.decayPerSec * dt);
     this.qte.time -= dt;
+    // the chicken keeps pecking away at you while you struggle
+    this.qte.peckT -= dt;
+    if (this.qte.peckT <= 0) {
+      sfx.peck();
+      this.qte.peckT = 0.5 + Math.random() * 0.2;
+    }
     this.input.consumeClicks();
 
     // dangle from the beak
@@ -904,8 +920,7 @@ export class Game {
       this.run.weaponsCrafted++;
       this.run.weaponCharges = Math.min(G.maxCharges, this.run.weaponCharges + G.chargesPerWeapon);
       this.run.score += G.weaponScore;
-      sfx.weapon();
-      sfx.critTing();
+      sfx.itemGet();
       this.addShake(0.12);
       this.hud.flashScreen('radial-gradient(circle, rgba(255,226,106,0.32), rgba(240,162,30,0.08) 70%, transparent)');
       this.hud.showGacha(
@@ -1135,8 +1150,12 @@ export class Game {
     const t = this.target;
     const stage = this.run.stage;
     for (const ch of this.chickens) {
+      ch.lunger = stage === 2;
       const ev = ch.update(dt, t, this.cabbages);
       if (ev === 'alert') sfx.cluck();
+      else if (ev === 'windup') sfx.chickenWarn();
+      else if (ev === 'lunge') sfx.lungeWhoosh();
+      else if (ev === 'dazed') this.onChickenDazed(ch);
       else if (ev === 'grab') {
         if (stage === 1 && (this.phase === 'playing' || this.phase === 'eating')) this.startGrab(ch);
         else if (stage === 2 && this.phase === 'playing') {
@@ -1154,6 +1173,16 @@ export class Game {
       return null;
     }
     return this.boss.update(dt, this.human.pos);
+  }
+
+  /** Phase 2: a chicken whiffed its lunge and is reeling — the opening to bonk it. */
+  private onChickenDazed(ch: Chicken): void {
+    sfx.dizzy();
+    this.addShake(0.06);
+    this.particles.burst(this.tmpV.set(ch.pos.x, 0.15, ch.pos.z), { count: 10, color: 0xb08a5a, speed: 2.2, up: 1.4, size: 0.08, life: 0.5 });
+    if (this.phase === 'playing' && this.run.stage === 2) {
+      this.floats.spawn(this.tmpV.set(ch.pos.x, 2.4, ch.pos.z), this.run.weaponCharges > 0 ? 'DAZED! BONK IT!' : 'DAZED!', 'crit', 0.9, 1.1);
+    }
   }
 
   private emitMist(dt: number, origin: THREE.Vector3, yaw: number): void {
@@ -1386,8 +1415,7 @@ export class Game {
       this.fly.scripted = true;
       o.visible = true;
       o.position.set(cx, 0.6, cz);
-      sfx.win();
-      sfx.transform();
+      sfx.evoLevelUp();
       sfx.impact();
       this.slowMo(0.4, 0.3);
       this.addShake(0.12);
@@ -1460,8 +1488,7 @@ export class Game {
       this.human.scripted = true;
       this.human.object.visible = true;
       this.human.object.position.set(px, 0, pz);
-      sfx.transform();
-      sfx.win();
+      sfx.evoLevelUp();
       this.hud.flashScreen('radial-gradient(circle, rgba(255,255,255,1), rgba(255,220,120,0.7))');
       const at = this.tmpV.set(px, 1, pz);
       this.effects.wave(at, { color: 0xffe680, from: 0.3, to: 3.5, life: 0.6, billboard: true });
@@ -1726,6 +1753,11 @@ export class Game {
       if (ch.cured) {
         l.setHtml('♥');
         l.el.classList.add('love');
+      } else if (ch.state === 'windup' || ch.state === 'lunge') {
+        l.setHtml('!!');
+      } else if (ch.state === 'dazed') {
+        l.setHtml('@');
+        l.el.classList.add('calm');
       } else if (ch.state === 'alert' || ch.state === 'chase' || ch.state === 'grabbing') {
         l.setHtml('!');
       } else if (ch.state === 'search') {

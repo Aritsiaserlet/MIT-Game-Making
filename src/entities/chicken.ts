@@ -6,8 +6,20 @@ import { lineBlocked } from '../game/sight';
 import type { Cabbage } from './cabbage';
 import { VisionZone } from './visionZone';
 
-export type ChickenState = 'patrol' | 'peck' | 'alert' | 'chase' | 'search' | 'grabbing' | 'eating' | 'stunned';
-export type ChickenEvent = 'alert' | 'grab' | 'lost' | null;
+export type ChickenState =
+  | 'patrol'
+  | 'peck'
+  | 'alert'
+  | 'chase'
+  | 'search'
+  | 'grabbing'
+  | 'eating'
+  | 'stunned'
+  /** Phase 2 lunge attack: crouch + red ground warning -> straight-line dash -> dazed if it whiffs. */
+  | 'windup'
+  | 'lunge'
+  | 'dazed';
+export type ChickenEvent = 'alert' | 'grab' | 'lost' | 'windup' | 'lunge' | 'dazed' | null;
 
 export interface ChickenTarget {
   pos: P2;
@@ -20,6 +32,62 @@ export interface ChickenTarget {
 const COLOR_CALM = 0xffe066;
 const COLOR_ALERT = 0xff5a3c;
 const NO_TARGET: ChickenTarget = { pos: { x: 9999, z: 9999 }, visible: false, grabbable: false };
+
+/** Red ground strip pointing along the chicken's forward (+Z), showing where the lunge will go. */
+function buildLungeWarning(): { group: THREE.Group; fill: THREE.Mesh; mats: THREE.MeshBasicMaterial[] } {
+  const L = CONFIG.butterfly.lunge;
+  const len = L.distance + L.hitRange;
+  const w = L.warnWidth;
+  const mk = (opacity: number): THREE.MeshBasicMaterial =>
+    new THREE.MeshBasicMaterial({
+      color: 0xff2a2a,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+  const outlineMat = mk(0.22);
+  const fillMat = mk(0.5);
+  const headMat = mk(0.6);
+  const strip = new THREE.PlaneGeometry(w, len).rotateX(-Math.PI / 2).translate(0, 0, len / 2);
+  const outline = new THREE.Mesh(strip, outlineMat);
+  // fill strip grows from the chicken to the tip as the wind-up charges
+  const fillGeo = new THREE.PlaneGeometry(w * 0.7, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+  const fill = new THREE.Mesh(fillGeo, fillMat);
+  // arrow head at the far end
+  const tri = new THREE.Shape();
+  tri.moveTo(-w * 0.85, 0);
+  tri.lineTo(w * 0.85, 0);
+  tri.lineTo(0, w * 1.1);
+  const headGeo = new THREE.ShapeGeometry(tri).rotateX(Math.PI / 2).translate(0, 0, len);
+  const head = new THREE.Mesh(headGeo, headMat);
+  const group = new THREE.Group();
+  group.add(outline, fill, head);
+  group.position.y = 0.05;
+  group.renderOrder = 3;
+  for (const m of [outline, fill, head]) m.renderOrder = 3;
+  group.visible = false;
+  return { group, fill, mats: [outlineMat, fillMat, headMat] };
+}
+
+/** Little yellow stars circling the head while dazed. */
+function buildDizzyStars(): THREE.Group {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffe14a });
+  const geo = new THREE.OctahedronGeometry(0.1, 0);
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    const a = (i / 3) * Math.PI * 2;
+    m.position.set(Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36);
+    g.add(m);
+  }
+  g.position.y = 1.75;
+  g.visible = false;
+  return g;
+}
 
 /** Ground-level hunter: patrols rows, sees in a forward cone blocked by cabbages. */
 export class Chicken {
@@ -54,11 +122,17 @@ export class Chicken {
   private recoil = 0;
   /** Inactive chickens are hidden and skipped (Phase 2 reinforcements). */
   active = true;
+  /** Phase 2: attack with the telegraphed lunge instead of a plain grab-on-contact chase. */
+  lunger = false;
+  /** Distance left in the current lunge. */
+  private lungeLeft = 0;
+  private readonly warn = buildLungeWarning();
+  private readonly stars = buildDizzyStars();
 
   constructor(private readonly route: readonly P2[]) {
     this.model = createChicken();
     this.zone = new VisionZone(CONFIG.chicken.visionRange, CONFIG.chicken.visionHalfAngle, COLOR_CALM);
-    this.model.root.add(this.zone.mesh);
+    this.model.root.add(this.zone.mesh, this.warn.group, this.stars);
     this.reset();
   }
 
@@ -67,7 +141,14 @@ export class Chicken {
   }
 
   get alerted(): boolean {
-    return this.state === 'alert' || this.state === 'chase' || this.state === 'grabbing' || this.state === 'eating';
+    return (
+      this.state === 'alert' ||
+      this.state === 'chase' ||
+      this.state === 'grabbing' ||
+      this.state === 'eating' ||
+      this.state === 'windup' ||
+      this.state === 'lunge'
+    );
   }
 
   reset(): void {
@@ -90,6 +171,10 @@ export class Chicken {
     this.flipSlide = { x: 0, z: 0 };
     this.joy = 0;
     this.hop = 0;
+    this.lungeLeft = 0;
+    this.lunger = false;
+    this.warn.group.visible = false;
+    this.stars.visible = false;
     this.model.root.rotation.set(0, 0, 0);
     this.setMindControl(true);
     this.zone.mesh.visible = true;
@@ -171,7 +256,7 @@ export class Chicken {
 
   /** Is the chicken's vision currently active (for "Hidden" checks)? */
   get watching(): boolean {
-    return this.state !== 'stunned' && this.state !== 'eating';
+    return this.state !== 'stunned' && this.state !== 'eating' && this.state !== 'dazed';
   }
 
   update(dt: number, target: ChickenTarget, cabbages: readonly Cabbage[]): ChickenEvent {
@@ -218,6 +303,18 @@ export class Chicken {
           this.sightLost += dt;
         }
         const goal = this.sightLost > 0 ? this.lastSeen : target.pos;
+        if (
+          this.lunger &&
+          this.sightLost === 0 &&
+          target.visible &&
+          dist2D(this.pos, target.pos) < CONFIG.butterfly.lunge.triggerRange
+        ) {
+          // Phase 2: stop and telegraph a straight-line dash
+          this.setState('windup');
+          this.yaw = yawTo(this.pos, target.pos);
+          event = 'windup';
+          break;
+        }
         this.walkTo(goal, C.chaseSpeed, dt, cabbages, 0.05);
         if (target.grabbable && target.visible && dist2D(this.pos, target.pos) < C.grabRange) {
           this.setState('grabbing');
@@ -234,6 +331,15 @@ export class Chicken {
         else if (this.canSee(target, cabbages)) event = this.spot(target);
         break;
       }
+      case 'windup':
+        event = this.updateWindup(dt, target);
+        break;
+      case 'lunge':
+        event = this.updateLunge(dt, target, cabbages);
+        break;
+      case 'dazed':
+        event = this.updateDazed(dt, target, cabbages);
+        break;
       case 'grabbing':
         // held still; the Game drives the struggle QTE
         this.model.wingL.rotation.z = Math.sin(this.timer * 30) * 0.6;
@@ -276,6 +382,104 @@ export class Chicken {
     this.sync();
     this.model.rig?.update(dt);
     return event;
+  }
+
+  // ---- Phase 2 lunge attack ---------------------------------------------------
+  /** Crouch back, aim (then lock), charge the red warning strip. */
+  private updateWindup(dt: number, target: ChickenTarget): ChickenEvent {
+    const L = CONFIG.butterfly.lunge;
+    const t = this.timer;
+    const k = Math.min(1, t / L.windupTime);
+    const locked = t >= L.windupTime - L.lockTime;
+    if (!locked && target.visible) this.yaw = dampAngle(this.yaw, yawTo(this.pos, target.pos), L.aimTurnSpeed, dt);
+    const m = this.model;
+    // lean back, head pulled in, wings raised and trembling
+    const tremble = Math.sin(t * 60) * 0.05 * k;
+    m.bodyPivot.rotation.x = -0.4 * k + tremble;
+    m.bodyPivot.position.y = -0.06 * k;
+    m.head.rotation.x = -0.35 * k;
+    m.wingL.rotation.z = 0.8 * k + Math.sin(t * 50) * 0.15;
+    m.wingR.rotation.z = -0.8 * k - Math.sin(t * 50) * 0.15;
+    m.legL.rotation.x = m.legR.rotation.x = 0.25 * k;
+    // warning strip: fill grows to the tip; flashes once the aim is locked
+    const W = this.warn;
+    const len = L.distance + L.hitRange;
+    W.fill.scale.z = Math.max(0.001, len * k);
+    const flash = locked ? 0.5 + 0.5 * Math.abs(Math.sin(t * 28)) : 1;
+    W.mats[0].opacity = (0.12 + 0.18 * k) * flash;
+    W.mats[1].opacity = (0.3 + 0.35 * k) * flash;
+    W.mats[2].opacity = (0.3 + 0.5 * k) * flash;
+    if (t >= L.windupTime) {
+      this.setState('lunge');
+      this.lungeLeft = L.distance;
+      m.bodyPivot.position.y = 0;
+      return 'lunge';
+    }
+    return null;
+  }
+
+  /** Straight-line dash along the locked yaw; connects = one-shot, otherwise ends dazed. */
+  private updateLunge(dt: number, target: ChickenTarget, cabbages: readonly Cabbage[]): ChickenEvent {
+    const L = CONFIG.butterfly.lunge;
+    const step = Math.min(this.lungeLeft, L.speed * dt);
+    this.lungeLeft -= step;
+    const px = this.pos.x;
+    const pz = this.pos.z;
+    this.pos.x += Math.sin(this.yaw) * step;
+    this.pos.z += Math.cos(this.yaw) * step;
+    for (const c of cabbages) if (c.radius > 0) pushOutOfCircle(this.pos, CONFIG.chicken.radius, c.pos, c.radius);
+    const lim = CONFIG.world.halfSize - 0.6;
+    const hitWall = Math.abs(this.pos.x) > lim || Math.abs(this.pos.z) > lim;
+    this.pos.x = Math.max(-lim, Math.min(lim, this.pos.x));
+    this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));
+    // stuck against a cabbage / fence: the dash is over
+    const moved = Math.hypot(this.pos.x - px, this.pos.z - pz);
+    const blocked = hitWall || (step > 0.02 && moved < step * 0.35);
+    // body thrust forward, legs a blur, wings swept back
+    const m = this.model;
+    const t = this.timer;
+    m.bodyPivot.rotation.x = 0.45;
+    m.head.rotation.x = 0.35;
+    m.legL.rotation.x = Math.sin(t * 45) * 0.9;
+    m.legR.rotation.x = -Math.sin(t * 45) * 0.9;
+    m.wingL.rotation.z = 1.1;
+    m.wingR.rotation.z = -1.1;
+    const fade = Math.max(0, this.lungeLeft / L.distance);
+    this.warn.mats[0].opacity = 0.25 * fade;
+    this.warn.mats[1].opacity = 0.55 * fade;
+    this.warn.mats[2].opacity = 0.6 * fade;
+    if (target.grabbable && target.visible && dist2D(this.pos, target.pos) < L.hitRange) {
+      this.setState('grabbing');
+      return 'grab';
+    }
+    if (this.lungeLeft <= 0 || blocked) {
+      this.setState('dazed');
+      return 'dazed';
+    }
+    return null;
+  }
+
+  /** Whiffed: wobble on the spot with stars circling — free hits for the butterfly. */
+  private updateDazed(dt: number, target: ChickenTarget, cabbages: readonly Cabbage[]): ChickenEvent {
+    const L = CONFIG.butterfly.lunge;
+    const t = this.timer;
+    const m = this.model;
+    m.head.rotation.z = Math.sin(t * 9) * 0.45;
+    m.head.rotation.x = 0.15 + Math.sin(t * 4.5) * 0.1;
+    m.bodyPivot.rotation.z = Math.sin(t * 9) * 0.12;
+    m.bodyPivot.rotation.x = Math.sin(t * 4.5) * 0.06;
+    m.wingL.rotation.z = 0.25 + Math.sin(t * 6) * 0.15;
+    m.wingR.rotation.z = -0.25 - Math.sin(t * 6) * 0.15;
+    m.legL.rotation.x = m.legR.rotation.x = 0;
+    this.stars.rotation.y += dt * 6;
+    this.stars.position.y = 1.75 + Math.sin(t * 5) * 0.05;
+    if (t >= L.recoverTime) {
+      m.head.rotation.set(0, 0, 0);
+      m.bodyPivot.rotation.set(0, 0, 0);
+      if (this.canSee(target, cabbages, true)) return this.spot(target);
+      this.returnToRoute();
+    }
+    return null;
   }
 
   /** Called when the player escapes the struggle. */
@@ -359,10 +563,19 @@ export class Chicken {
   private setState(s: ChickenState): void {
     this.state = s;
     this.timer = 0;
-    const alert = s === 'alert' || s === 'chase' || s === 'grabbing' || s === 'eating';
+    const alert = s === 'alert' || s === 'chase' || s === 'grabbing' || s === 'eating' || s === 'windup' || s === 'lunge';
     this.zone.setColor(alert ? COLOR_ALERT : COLOR_CALM, s === 'search' ? 0.7 : 1);
-    this.zone.mesh.visible = !this.cured && s !== 'stunned' && s !== 'grabbing' && s !== 'eating';
+    this.zone.mesh.visible =
+      !this.cured && s !== 'stunned' && s !== 'grabbing' && s !== 'eating' && s !== 'windup' && s !== 'lunge' && s !== 'dazed';
+    this.warn.group.visible = s === 'windup' || s === 'lunge';
+    if (s === 'windup') this.warn.fill.scale.z = 0.001;
+    this.stars.visible = s === 'dazed';
     if (s !== 'peck') this.model.head.rotation.x = 0;
+    if (s !== 'windup' && s !== 'lunge' && s !== 'dazed') {
+      // leaving an attack pose: settle the body back to neutral
+      this.model.bodyPivot.rotation.x = 0;
+      this.model.bodyPivot.position.y = 0;
+    }
   }
 
   private returnToRoute(): void {

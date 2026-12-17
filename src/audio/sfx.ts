@@ -1,101 +1,285 @@
 /**
- * Procedural Web Audio sound effects — no audio files, works offline / on itch.io.
- * The AudioContext is created lazily on the first user gesture (browser autoplay rules).
+ * Hybrid audio for "Save My World".
+ *
+ * 14 named sounds (see SOUND_FILES) are looked up in `public/audio/` as `<name>.mp3` or `<name>.wav`
+ * and loaded with a *relative* URL (`./audio/...`) so the build works from any sub-folder (itch.io).
+ * Any sound whose file is missing / undecodable silently falls back to a layered Web Audio synth
+ * (filtered noise + formant filters + envelopes + harmonics), so the game always has full audio
+ * with zero errors. The build writes `audio/manifest.json` (see vite.config.ts) listing the files that
+ * really exist, so missing files are never even requested; without a manifest we probe each name.
+ *
+ * The AudioContext is created / resumed on the first user gesture (Play button) — browser autoplay rules.
  */
 const MUTE_KEY = 'save-my-world-muted';
+const MASTER_VOL = 0.55;
+
+/** The 14 replaceable sounds: drop `<name>.mp3` (or `.wav`) into public/audio/ to override the synth. */
+export const SOUND_FILES = [
+  'bgm_phase1',
+  'bgm_phase2',
+  'bgm_phase3',
+  'eat',
+  'bat_hit_chicken',
+  'chicken_cluck',
+  'chicken_peck',
+  'farmer_spray',
+  'punch',
+  'evo_levelup',
+  'caterpillar_walk',
+  'victory',
+  'gameover',
+  'item_get',
+] as const;
+export type SoundKey = (typeof SOUND_FILES)[number];
+const AUDIO_EXTS = ['.mp3', '.wav'] as const;
 
 /** 0 = silence, 1..3 = per-phase BGM. */
 export type MusicTrack = 0 | 1 | 2 | 3;
+const BGM_KEY: Record<1 | 2 | 3, SoundKey> = { 1: 'bgm_phase1', 2: 'bgm_phase2', 3: 'bgm_phase3' };
 
+// ---------------------------------------------------------------------------
+// Synth BGM data
+// ---------------------------------------------------------------------------
 interface TrackDef {
   bpm: number;
-  /** MIDI notes per 16th step (0 = rest). */
+  /** MIDI notes per 16th step (0 = rest); arrays may have different lengths and loop independently. */
   bass: number[];
-  lead: number[];
   bassType: OscillatorType;
-  leadType: OscillatorType;
   bassVol: number;
-  leadVol: number;
-  /** Note length in steps. */
+  /** Bass note length in steps. */
   bassLen: number;
-  leadLen: number;
+  bassCutoff: number;
+  /** Melody: note + length (steps) per onset step. */
+  lead: number[];
+  leadLens: number[];
+  leadType: OscillatorType;
+  leadVol: number;
+  leadCutoff: number;
+  /** Vibrato depth (cents) on long lead notes. */
+  leadVibrato: number;
+  /** Optional 8th-note arpeggio layer. */
+  arp: number[];
+  arpType: OscillatorType;
+  arpVol: number;
+  /** One chord per bar (16 steps), played as a soft sustained pad. */
+  pad: number[][];
+  padType: OscillatorType;
+  padVol: number;
+  padCutoff: number;
   /** 16-step drum strings: x = hit, o = soft hit, . = rest. */
   kick: string;
   snare: string;
   hat: string;
+  /** Crash cymbal on the first step of every N bars (0 = never). */
+  crashEvery: number;
 }
 
 const midi = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
 
-/** Arpeggiate chord tones over 8 steps with a bouncy rest pattern. */
-const arp = (chords: number[][]): number[] =>
-  chords.flatMap((c) => [c[0], 0, c[1], c[2], 0, c[3], c[2], 0]);
+/** Expand [note, steps] pairs into parallel onset arrays (0 = rest). */
+function melody(events: Array<[number, number]>): { notes: number[]; lens: number[] } {
+  const notes: number[] = [];
+  const lens: number[] = [];
+  for (const [n, len] of events) {
+    notes.push(n);
+    lens.push(len);
+    for (let i = 1; i < len; i++) {
+      notes.push(0);
+      lens.push(0);
+    }
+  }
+  return { notes, lens };
+}
+
+/** One bar per root, using `pattern` (step -> semitone offset from the root). */
+function bassLine(roots: number[], pattern: Record<number, number>): number[] {
+  const out: number[] = [];
+  for (const r of roots) for (let i = 0; i < 16; i++) out.push(pattern[i] !== undefined ? r + pattern[i] : 0);
+  return out;
+}
+
+/** 8th-note up/down arpeggio over one chord per bar. */
+function arpLine(chords: number[][]): number[] {
+  return chords.flatMap((c) => [c[0], 0, c[1], 0, c[2], 0, c[3], 0, c[2], 0, c[1], 0, c[2], 0, c[3], 0]);
+}
+
+// Phase 1 — warm, cozy farm tune in G major (soft whistle lead + warm pad + plucked bass).
+const P1_CHORDS = [
+  [55, 59, 62],
+  [55, 60, 64],
+  [54, 57, 62],
+  [55, 59, 62],
+  [52, 55, 59],
+  [52, 55, 60],
+  [54, 57, 62],
+  [55, 59, 62],
+];
+const P1_LEAD = melody([
+  [71, 4], [74, 4], [79, 6], [0, 2],
+  [76, 4], [74, 2], [72, 2], [76, 8],
+  [74, 4], [69, 4], [66, 4], [69, 4],
+  [67, 12], [0, 4],
+  [71, 4], [74, 4], [76, 4], [79, 4],
+  [79, 2], [76, 2], [74, 4], [72, 8],
+  [74, 4], [76, 2], [74, 2], [69, 8],
+  [71, 6], [67, 6], [0, 4],
+]);
+// Phase 2 — brighter, bouncier pop in C major (still sunny and light).
+const P2_CHORDS = [
+  [60, 64, 67, 72],
+  [59, 62, 67, 71],
+  [57, 60, 64, 69],
+  [57, 60, 65, 69],
+];
+const P2_LEAD = melody([
+  [76, 2], [79, 2], [84, 4], [83, 2], [79, 2], [76, 4],
+  [74, 2], [79, 2], [83, 4], [81, 2], [79, 2], [74, 4],
+  [72, 2], [76, 2], [81, 4], [79, 2], [76, 2], [72, 4],
+  [77, 4], [76, 2], [74, 2], [72, 6], [0, 2],
+  [76, 2], [76, 2], [79, 2], [84, 2], [83, 4], [79, 4],
+  [79, 2], [81, 2], [83, 2], [86, 2], [83, 4], [79, 4],
+  [81, 4], [79, 2], [76, 2], [77, 4], [76, 4],
+  [74, 4], [77, 4], [79, 8],
+]);
+// Phase 3 — driving boss battle in D minor (sawtooth bass, double kick, aggressive riff).
+const P3_LEAD = melody([
+  [74, 3], [74, 1], [77, 2], [74, 2], [81, 4], [79, 2], [77, 2],
+  [77, 3], [77, 1], [74, 2], [77, 2], [82, 4], [81, 2], [77, 2],
+  [79, 3], [79, 1], [76, 2], [79, 2], [84, 4], [82, 2], [79, 2],
+  [81, 4], [80, 4], [76, 4], [73, 4],
+]);
 
 const TRACKS: Record<1 | 2 | 3, TrackDef> = {
-  // Phase 1 — sneaky tip-toe pizzicato in A minor.
   1: {
-    bpm: 96,
-    bass: [45, 0, 0, 0, 52, 0, 0, 0, 45, 0, 48, 0, 47, 0, 44, 0, 45, 0, 0, 0, 52, 0, 0, 0, 50, 0, 48, 0, 47, 0, 52, 0],
-    lead: [0, 0, 0, 0, 0, 0, 76, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 79, 0, 0, 0, 77, 0, 76, 0, 0, 0],
+    bpm: 92,
+    bass: bassLine([43, 48, 50, 43, 40, 48, 50, 43], { 0: 0, 6: 7, 8: 0, 12: 7 }),
     bassType: 'triangle',
-    leadType: 'sine',
     bassVol: 0.22,
-    leadVol: 0.09,
-    bassLen: 0.7,
-    leadLen: 1.5,
+    bassLen: 2.2,
+    bassCutoff: 700,
+    lead: P1_LEAD.notes,
+    leadLens: P1_LEAD.lens,
+    leadType: 'sine',
+    leadVol: 0.075,
+    leadCutoff: 3000,
+    leadVibrato: 14,
+    arp: [],
+    arpType: 'triangle',
+    arpVol: 0,
+    pad: P1_CHORDS,
+    padType: 'triangle',
+    padVol: 0.03,
+    padCutoff: 1300,
     kick: 'o.......o.......',
-    snare: '................',
-    hat: '..o...o...o...o.',
-  },
-  // Phase 2 — bright, bouncy, exciting (C major pop).
-  2: {
-    bpm: 124,
-    bass: [36, 0, 48, 0, 36, 0, 48, 0, 41, 0, 53, 0, 41, 0, 53, 0, 45, 0, 57, 0, 45, 0, 57, 0, 43, 0, 55, 0, 43, 0, 55, 0],
-    lead: arp([
-      [72, 76, 79, 84],
-      [77, 81, 84, 81],
-      [76, 81, 84, 88],
-      [74, 79, 83, 86],
-    ]),
-    bassType: 'triangle',
-    leadType: 'square',
-    bassVol: 0.24,
-    leadVol: 0.035,
-    bassLen: 1.4,
-    leadLen: 0.9,
-    kick: 'x...x...x...x...',
     snare: '....o.......o...',
-    hat: '..x.o.x.o.x.o.x.',
+    hat: '..o...o...o...o.',
+    crashEvery: 0,
   },
-  // Phase 3 — driving boss-battle rock in D minor.
-  3: {
-    bpm: 150,
-    bass: [
-      38, 38, 50, 38, 38, 50, 38, 38, 41, 41, 53, 41, 36, 36, 48, 37,
-      38, 38, 50, 38, 38, 50, 38, 38, 46, 46, 58, 46, 45, 45, 57, 44,
-    ],
-    lead: [
-      74, 0, 0, 74, 0, 0, 77, 0, 0, 76, 0, 0, 72, 0, 73, 0,
-      74, 0, 0, 74, 0, 0, 81, 0, 0, 79, 0, 77, 76, 0, 73, 0,
-    ],
-    bassType: 'sawtooth',
-    leadType: 'square',
-    bassVol: 0.1,
-    leadVol: 0.045,
-    bassLen: 0.8,
-    leadLen: 1.6,
-    kick: 'x...x...x...x.x.',
+  2: {
+    bpm: 126,
+    bass: bassLine([36, 43, 45, 41], { 0: 0, 2: 12, 4: 0, 6: 12, 8: 0, 10: 12, 12: 7, 14: 12 }),
+    bassType: 'triangle',
+    bassVol: 0.24,
+    bassLen: 1.4,
+    bassCutoff: 900,
+    lead: P2_LEAD.notes,
+    leadLens: P2_LEAD.lens,
+    leadType: 'triangle',
+    leadVol: 0.085,
+    leadCutoff: 4200,
+    leadVibrato: 8,
+    arp: arpLine(P2_CHORDS),
+    arpType: 'square',
+    arpVol: 0.022,
+    pad: P2_CHORDS.map((c) => c.slice(0, 3)),
+    padType: 'sawtooth',
+    padVol: 0.012,
+    padCutoff: 1600,
+    kick: 'x...x...x...x...',
     snare: '....x.......x...',
-    hat: 'oxoxoxoxoxoxoxox',
+    hat: 'o.x.o.x.o.x.o.x.',
+    crashEvery: 4,
+  },
+  3: {
+    bpm: 156,
+    bass: bassLine([38, 34, 36, 33], { 0: 0, 1: 0, 2: 12, 3: 0, 4: 0, 5: 12, 6: 0, 7: 0, 8: 0, 9: 0, 10: 12, 11: 0, 12: 0, 13: 12, 14: 10, 15: 12 }),
+    bassType: 'sawtooth',
+    bassVol: 0.12,
+    bassLen: 0.8,
+    bassCutoff: 900,
+    lead: P3_LEAD.notes,
+    leadLens: P3_LEAD.lens,
+    leadType: 'square',
+    leadVol: 0.05,
+    leadCutoff: 3600,
+    leadVibrato: 18,
+    arp: [],
+    arpType: 'square',
+    arpVol: 0,
+    pad: [
+      [62, 65, 69],
+      [62, 65, 70],
+      [64, 67, 72],
+      [61, 64, 69],
+    ],
+    padType: 'sawtooth',
+    padVol: 0.016,
+    padCutoff: 1900,
+    kick: 'x..xx...x..xx.x.',
+    snare: '....x.......x..o',
+    hat: 'xoxoxoxoxoxoxoxo',
+    crashEvery: 2,
   },
 };
+
+// ---------------------------------------------------------------------------
+// Synth voice options
+// ---------------------------------------------------------------------------
+interface VoiceOpts {
+  freq: number;
+  dur: number;
+  type?: OscillatorType;
+  vol?: number;
+  /** Pitch glide target (reached at `slideAt` × dur). */
+  slideTo?: number;
+  slideAt?: number;
+  delay?: number;
+  attack?: number;
+  /** Fraction of dur held at full volume before the release tail. */
+  hold?: number;
+  /** Parallel band-pass formants [freq, Q, gain]. */
+  formants?: Array<[number, number, number]>;
+  lowpass?: number;
+  /** [rate Hz, depth Hz]. */
+  vibrato?: [number, number];
+  detune?: number;
+  dest?: AudioNode;
+}
+
+interface NoiseOpts {
+  dur: number;
+  vol: number;
+  type?: BiquadFilterType;
+  freq?: number;
+  /** Filter frequency sweep target over the sound. */
+  freqTo?: number;
+  q?: number;
+  delay?: number;
+  attack?: number;
+  hold?: number;
+  rate?: number;
+  dest?: AudioNode;
+}
 
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
-  private ambientTimer = 0;
   private musicBus: GainNode | null = null;
+  /** Decoded audio files from public/audio/ (missing keys use the synth fallback). */
+  private readonly buffers = new Map<SoundKey, AudioBuffer>();
+  private loadStarted = false;
+  // music state
   private track: MusicTrack = 0;
   /** Track requested while the old one fades out. */
   private pendingTrack: MusicTrack | null = null;
@@ -103,6 +287,13 @@ class Sfx {
   private step = 0;
   private nextStep = 0;
   private ducked = false;
+  private musicSrc: AudioBufferSourceNode | null = null;
+  /** True while the current track is streaming from a real file (no sequencer / synth ambience). */
+  private musicFromFile = false;
+  // ambience
+  private birdTimer = 3;
+  private roosterTimer = 7;
+  private stepFlip = false;
   muted = false;
 
   constructor() {
@@ -111,26 +302,50 @@ class Sfx {
     } catch {
       this.muted = false;
     }
+    // Safety net: any gesture (re)unlocks audio, e.g. if the browser suspended the context.
+    const gesture = (): void => {
+      if (this.ctx) this.unlock();
+    };
+    window.addEventListener('pointerdown', gesture, { passive: true });
+    window.addEventListener('keydown', gesture, { passive: true });
+    window.addEventListener('touchend', gesture, { passive: true });
   }
 
-  /** Call from a user gesture (e.g. the Play button). */
+  /** Call from a user gesture (e.g. the Play button). Creates/resumes the AudioContext. */
   unlock(): void {
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
-      this.ctx = new Ctor();
+      try {
+        this.ctx = new Ctor();
+      } catch {
+        return;
+      }
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.55;
+      this.master.gain.value = this.muted ? 0 : MASTER_VOL;
       this.master.connect(this.ctx.destination);
       this.musicBus = this.ctx.createGain();
       this.musicBus.gain.value = 0;
       this.musicBus.connect(this.master);
-      const len = this.ctx.sampleRate;
+      const len = this.ctx.sampleRate * 2;
       this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      // iOS/Safari: playing a silent buffer inside the gesture fully unlocks output
+      try {
+        const s = this.ctx.createBufferSource();
+        s.buffer = this.ctx.createBuffer(1, 1, 22050);
+        s.connect(this.ctx.destination);
+        s.start(0);
+      } catch {
+        /* ignore */
+      }
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+    if (!this.loadStarted) {
+      this.loadStarted = true;
+      void this.loadFiles();
+    }
   }
 
   toggleMute(): boolean {
@@ -140,56 +355,429 @@ class Sfx {
     } catch {
       /* ignore */
     }
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : 0.55, this.ctx.currentTime, 0.02);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : MASTER_VOL, this.ctx.currentTime, 0.02);
     return this.muted;
   }
 
-  // ---- primitives ----------------------------------------------------------
-  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0): void {
-    if (!this.ctx || !this.master) return;
+  // ---- file loading ----------------------------------------------------------
+  /** Load every available file from ./audio/. Never throws; missing sounds keep the synth. */
+  private async loadFiles(): Promise<void> {
+    let candidates: string[] | null = null;
+    try {
+      const res = await fetch('./audio/manifest.json', { cache: 'no-cache' });
+      if (res.ok && (res.headers.get('content-type') ?? '').includes('json')) {
+        const j = (await res.json()) as { files?: unknown };
+        if (Array.isArray(j.files)) candidates = j.files.filter((f): f is string => typeof f === 'string');
+      }
+    } catch {
+      candidates = null;
+    }
+    await Promise.all(
+      SOUND_FILES.map(async (key) => {
+        for (const ext of AUDIO_EXTS) {
+          const file = key + ext;
+          if (candidates && !candidates.includes(file)) continue;
+          const buf = await this.fetchDecode(`./audio/${file}`);
+          if (buf) {
+            this.buffers.set(key, buf);
+            return;
+          }
+        }
+      }),
+    );
+  }
+
+  private async fetchDecode(url: string): Promise<AudioBuffer | null> {
+    const ctx = this.ctx;
+    if (!ctx) return null;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      // dev servers answer unknown paths with index.html — that's not audio
+      if ((res.headers.get('content-type') ?? '').includes('text/html')) return null;
+      const data = await res.arrayBuffer();
+      if (data.byteLength < 64) return null;
+      return await new Promise<AudioBuffer | null>((resolve) => {
+        try {
+          const p = ctx.decodeAudioData(
+            data,
+            (b) => resolve(b),
+            () => resolve(null),
+          );
+          if (p && typeof p.catch === 'function') p.catch(() => resolve(null));
+        } catch {
+          resolve(null);
+        }
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  /** Play a loaded file if there is one. Returns false when the synth fallback should play instead. */
+  private file(key: SoundKey, vol = 0.85, rate = 1, delay = 0): boolean {
+    const buf = this.buffers.get(key);
+    if (!buf || !this.ctx || !this.master) return false;
     const t = this.ctx.currentTime + delay;
-    const o = this.ctx.createOscillator();
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
     const g = this.ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (slideTo !== undefined) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master);
-    o.start(t);
-    o.stop(t + dur + 0.05);
+    g.gain.value = vol;
+    src.connect(g).connect(this.master);
+    src.start(t);
+    return true;
+  }
+
+  // ---- primitives ------------------------------------------------------------
+  /** Simple oscillator blip (kept for the many small UI / combat sounds). */
+  private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0): void {
+    this.voice({ freq, dur, type, vol, slideTo, delay, attack: 0.012 });
+  }
+
+  /** Oscillator with optional glide, vibrato, formant filters and a hold-then-release envelope. */
+  private voice(o: VoiceOpts): void {
+    const ctx = this.ctx;
+    const dest = o.dest ?? this.master;
+    if (!ctx || !dest) return;
+    const t = ctx.currentTime + (o.delay ?? 0);
+    const dur = Math.max(0.02, o.dur);
+    const vol = o.vol ?? 0.1;
+    const attack = Math.min(o.attack ?? 0.008, dur * 0.5);
+    const osc = ctx.createOscillator();
+    osc.type = o.type ?? 'sine';
+    osc.frequency.setValueAtTime(o.freq, t);
+    if (o.detune) osc.detune.value = o.detune;
+    if (o.slideTo !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.slideTo), t + dur * (o.slideAt ?? 1));
+    }
+    if (o.vibrato) {
+      const lfo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lfo.frequency.value = o.vibrato[0];
+      lg.gain.value = o.vibrato[1];
+      lfo.connect(lg).connect(osc.frequency);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
+    }
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(vol, t + attack);
+    const holdEnd = t + attack + (dur - attack) * (o.hold ?? 0);
+    if (holdEnd > t + attack) env.gain.setValueAtTime(vol, holdEnd);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let node: AudioNode = osc;
+    if (o.lowpass) {
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = o.lowpass;
+      node.connect(lp);
+      node = lp;
+    }
+    if (o.formants && o.formants.length) {
+      const sum = ctx.createGain();
+      for (const [f, q, g] of o.formants) {
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = f;
+        bp.Q.value = q;
+        const fg = ctx.createGain();
+        fg.gain.value = g;
+        node.connect(bp).connect(fg).connect(sum);
+      }
+      node = sum;
+    }
+    node.connect(env).connect(dest);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
   }
 
   private noise(dur: number, vol: number, filter: BiquadFilterType, freq: number, q = 1, delay = 0, attack = 0.005): void {
-    if (!this.ctx || !this.master || !this.noiseBuf) return;
-    const t = this.ctx.currentTime + delay;
-    const src = this.ctx.createBufferSource();
+    this.noiseV({ dur, vol, type: filter, freq, q, delay, attack });
+  }
+
+  /** Filtered noise with optional filter sweep and a hold-then-release envelope. */
+  private noiseV(o: NoiseOpts): void {
+    const ctx = this.ctx;
+    const dest = o.dest ?? this.master;
+    if (!ctx || !dest || !this.noiseBuf) return;
+    const t = ctx.currentTime + (o.delay ?? 0);
+    const dur = Math.max(0.01, o.dur);
+    const attack = Math.min(o.attack ?? 0.005, dur * 0.5);
+    const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
-    src.playbackRate.value = 0.8 + Math.random() * 0.4;
-    const f = this.ctx.createBiquadFilter();
-    f.type = filter;
-    f.frequency.value = freq;
-    f.Q.value = q;
-    const g = this.ctx.createGain();
+    src.loop = true;
+    src.playbackRate.value = o.rate ?? 0.85 + Math.random() * 0.3;
+    const f = ctx.createBiquadFilter();
+    f.type = o.type ?? 'bandpass';
+    f.frequency.setValueAtTime(o.freq ?? 1000, t);
+    if (o.freqTo !== undefined) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqTo), t + dur);
+    f.Q.value = o.q ?? 1;
+    const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    g.gain.linearRampToValueAtTime(o.vol, t + attack);
+    const holdEnd = t + attack + (dur - attack) * (o.hold ?? 0);
+    if (holdEnd > t + attack) g.gain.setValueAtTime(o.vol, holdEnd);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master);
-    src.start(t, Math.random() * 0.5);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 1.5);
     src.stop(t + dur + 0.05);
   }
 
-  // ---- game sounds ---------------------------------------------------------
-  /** Bite crunch; `combo` (consecutive fast bites) pushes the pitch up. */
-  crunch(combo = 0): void {
-    const k = 1 + Math.min(combo, 14) * 0.075;
-    this.noise(0.09, 0.5, 'bandpass', (1800 + Math.random() * 900) * k, 1.2);
-    this.noise(0.06, 0.3, 'highpass', 3500 * k, 0.7, 0.03);
-    this.tone((220 + Math.random() * 60) * k, 0.06, 'square', 0.05, 120 * k);
-    if (combo >= 3) this.tone(520 * k, 0.07, 'triangle', 0.06, 780 * k, 0.02);
+  /** Bell / chime: fundamental + inharmonic partials with staggered decays. */
+  private bell(freq: number, dur: number, vol: number, delay = 0, dest?: AudioNode): void {
+    this.voice({ freq, dur, vol, delay, attack: 0.003, dest });
+    this.voice({ freq: freq * 2.01, dur: dur * 0.6, vol: vol * 0.35, delay, attack: 0.003, dest });
+    this.voice({ freq: freq * 3.02, dur: dur * 0.35, vol: vol * 0.18, delay, attack: 0.002, dest });
+    this.voice({ freq: freq * 4.2, dur: dur * 0.2, vol: vol * 0.08, delay, attack: 0.002, dest });
   }
 
+  /** Bright "brass" note: detuned saw pair through a soft low-pass + triangle body. */
+  private brass(freq: number, dur: number, vol: number, delay = 0, hold = 0.6, dest?: AudioNode): void {
+    const lp = Math.min(6000, freq * 6);
+    this.voice({ freq, dur, type: 'sawtooth', vol: vol * 0.5, delay, attack: 0.02, hold, lowpass: lp, detune: -7, dest });
+    this.voice({ freq, dur, type: 'sawtooth', vol: vol * 0.5, delay, attack: 0.02, hold, lowpass: lp, detune: 7, dest });
+    this.voice({ freq, dur, type: 'triangle', vol: vol * 0.7, delay, attack: 0.01, hold, dest });
+  }
+
+  /** One chicken syllable: buzzy saw through beak/throat formants + a beak click. */
+  private chickenSyllable(f0: number, f1: number, dur: number, vol: number, delay: number, rough = 0): void {
+    this.voice({
+      freq: f0,
+      slideTo: f1,
+      dur,
+      type: 'sawtooth',
+      vol,
+      delay,
+      attack: 0.006,
+      hold: 0.3,
+      formants: [
+        [1100, 4, 1],
+        [2400, 5, 0.6],
+        [3600, 6, 0.25],
+      ],
+      vibrato: rough > 0 ? [38, rough] : undefined,
+    });
+    this.noiseV({ dur: 0.018, vol: vol * 0.7, type: 'bandpass', freq: 2800, q: 2, delay });
+  }
+
+  // ---- the 14 named sounds -----------------------------------------------------
+  /** #4 eat — crisp cabbage crunch + cute "jub" munch; `combo` (consecutive fast bites) raises the pitch. */
+  crunch(combo = 0): void {
+    const k = 1 + Math.min(combo, 14) * 0.06;
+    if (this.file('eat', 0.8, k * (0.96 + Math.random() * 0.08))) return;
+    // crackles: several tiny bursts of leafy snap
+    const n = 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      this.noiseV({ dur: 0.025 + Math.random() * 0.02, vol: 0.4, type: 'bandpass', freq: (2400 + Math.random() * 2200) * k, q: 1.6, delay: i * 0.022 });
+    }
+    this.noiseV({ dur: 0.05, vol: 0.18, type: 'highpass', freq: 5000 * k, q: 0.7, delay: 0.01 });
+    // body thump of the bite
+    this.voice({ freq: 190 * k, slideTo: 90 * k, dur: 0.07, type: 'sine', vol: 0.22 });
+    // wet, cute "jub" munch
+    this.voice({ freq: 300 * k, slideTo: 620 * k, dur: 0.06, type: 'sine', vol: 0.1, delay: 0.07, formants: [[800, 2, 1.4]] });
+    this.noiseV({ dur: 0.06, vol: 0.12, type: 'lowpass', freq: 700, q: 1, delay: 0.075 });
+    if (combo >= 3) this.voice({ freq: 620 * k, slideTo: 930 * k, dur: 0.07, type: 'triangle', vol: 0.05, delay: 0.03 });
+  }
+
+  /** #5 bat_hit_chicken — heavy wooden bat THWACK followed by a shocked "EGGK!" squawk. */
+  bonk(): void {
+    if (this.file('bat_hit_chicken', 0.9)) return;
+    // wooden crack + deep body thud
+    this.noiseV({ dur: 0.045, vol: 0.75, type: 'bandpass', freq: 1700, q: 2.2 });
+    this.noiseV({ dur: 0.02, vol: 0.4, type: 'highpass', freq: 5500, q: 0.8 });
+    this.voice({ freq: 230, slideTo: 48, dur: 0.3, type: 'sine', vol: 0.48 });
+    this.voice({ freq: 130, slideTo: 55, dur: 0.16, type: 'square', vol: 0.12, lowpass: 900 });
+    this.noiseV({ dur: 0.2, vol: 0.35, type: 'lowpass', freq: 900, q: 0.8, delay: 0.005 });
+    // springy cartoon boing
+    this.voice({ freq: 330, slideTo: 540, dur: 0.22, type: 'sine', vol: 0.06, delay: 0.07, vibrato: [18, 25] });
+    this.squawk(0.06);
+  }
+
+  /** Shrill startled chicken squawk "EGGK!". */
+  private squawk(delay = 0): void {
+    this.voice({
+      freq: 820,
+      slideTo: 1350,
+      slideAt: 0.3,
+      dur: 0.3,
+      type: 'sawtooth',
+      vol: 0.17,
+      delay,
+      attack: 0.008,
+      hold: 0.35,
+      formants: [
+        [1500, 3, 1],
+        [3100, 4, 0.7],
+      ],
+      vibrato: [32, 55],
+    });
+    this.noiseV({ dur: 0.22, vol: 0.06, type: 'bandpass', freq: 2600, q: 3, delay: delay + 0.01, hold: 0.4 });
+  }
+
+  /** #6 chicken_cluck — short "buk-buk-buk" (chicken spots you). */
+  cluck(): void {
+    if (this.file('chicken_cluck', 0.85)) return;
+    const n = 3 + Math.floor(Math.random() * 2);
+    let t = 0;
+    for (let i = 0; i < n; i++) {
+      const f = 400 + Math.random() * 80;
+      this.chickenSyllable(f, f * 0.72, 0.07, 0.16, t);
+      t += 0.085 + Math.random() * 0.03;
+    }
+    // rising "bu-GAWK" tail
+    this.chickenSyllable(520, 760, 0.2, 0.14, t + 0.02, 18);
+  }
+
+  /** #7 chicken_peck — rapid pecking + frantic "buk-buk" during the grab QTE. */
+  peck(): void {
+    if (this.file('chicken_peck', 0.75)) return;
+    for (let i = 0; i < 5; i++) {
+      const d = i * 0.065;
+      // beak tap
+      this.noiseV({ dur: 0.022, vol: 0.32, type: 'highpass', freq: 2800, q: 1, delay: d });
+      this.voice({ freq: 900, slideTo: 400, dur: 0.025, type: 'triangle', vol: 0.06, delay: d });
+      if (i % 2 === 0) this.chickenSyllable(470 + Math.random() * 60, 340, 0.05, 0.1, d + 0.015);
+    }
+  }
+
+  /** #8 farmer_spray — long pressurised nozzle hiss "tsssshhh". */
+  spray(): void {
+    if (this.file('farmer_spray', 0.8)) return;
+    // valve "pssh" onset
+    this.noiseV({ dur: 0.08, vol: 0.3, type: 'bandpass', freq: 2500, q: 1.2 });
+    // main hiss: bright, sustained, slight filter drift
+    this.noiseV({ dur: 1.35, vol: 0.26, type: 'highpass', freq: 3800, freqTo: 4600, q: 0.6, attack: 0.05, hold: 0.75 });
+    this.noiseV({ dur: 1.3, vol: 0.14, type: 'bandpass', freq: 7200, freqTo: 6200, q: 1.8, delay: 0.03, attack: 0.08, hold: 0.7 });
+    this.noiseV({ dur: 1.25, vol: 0.06, type: 'bandpass', freq: 1100, q: 1, delay: 0.04, attack: 0.1, hold: 0.6 });
+  }
+
+  /** #9 punch — heavy meaty "PWAHHH!" hit. */
+  punch(heavy = false): void {
+    if (this.file('punch', heavy ? 1 : 0.8, heavy ? 0.92 : 1 + Math.random() * 0.08)) return;
+    const v = heavy ? 1 : 0.75;
+    // transient crack
+    this.noiseV({ dur: 0.05, vol: 0.65 * v, type: 'lowpass', freq: 2600, q: 0.8 });
+    this.noiseV({ dur: 0.02, vol: 0.3 * v, type: 'highpass', freq: 4500, q: 0.7 });
+    // body thump
+    this.voice({ freq: heavy ? 150 : 180, slideTo: 40, dur: heavy ? 0.3 : 0.2, type: 'sine', vol: 0.5 * v });
+    this.voice({ freq: 320, slideTo: 110, dur: 0.1, type: 'square', vol: 0.12 * v, formants: [[900, 1.5, 1.4]] });
+    // whooshing "waaah" tail
+    this.noiseV({ dur: heavy ? 0.45 : 0.28, vol: 0.2 * v, type: 'bandpass', freq: 1400, freqTo: 260, q: 2.2, delay: 0.02, attack: 0.02 });
+    if (heavy) this.voice({ freq: 1600, slideTo: 900, dur: 0.08, type: 'triangle', vol: 0.08, delay: 0.02 });
+  }
+
+  /** #10 evo_levelup — bright, triumphant RPG level-up "ta-ta-TAAAA!" with shimmer. */
+  evoLevelUp(): void {
+    if (this.file('evo_levelup', 0.95)) return;
+    const seq = [72, 76, 79];
+    seq.forEach((n, i) => {
+      this.bell(midi(n + 12), 0.35, 0.12, i * 0.09);
+      this.brass(midi(n), 0.16, 0.1, i * 0.09, 0.4);
+    });
+    const at = 0.3;
+    // the big held chord
+    for (const n of [72, 76, 79, 84]) this.brass(midi(n), 1.3, 0.07, at, 0.55);
+    this.bell(midi(96), 1.4, 0.12, at);
+    this.bell(midi(91), 1.2, 0.08, at + 0.04);
+    this.voice({ freq: midi(48), dur: 1.3, type: 'triangle', vol: 0.2, delay: at, hold: 0.5 });
+    // rising shimmer + sparkles
+    this.noiseV({ dur: 1.0, vol: 0.1, type: 'highpass', freq: 3000, freqTo: 9000, q: 0.6, attack: 0.3 });
+    for (let i = 0; i < 12; i++) this.bell(2000 + Math.random() * 3000, 0.25, 0.035, at + 0.05 + i * 0.07);
+  }
+
+  /** #11 caterpillar_walk — soft cute "dib" per crawl step (alternating pitch). */
+  caterpillarStep(): void {
+    this.stepFlip = !this.stepFlip;
+    if (this.file('caterpillar_walk', 0.35, this.stepFlip ? 1 : 1.08)) return;
+    const f = this.stepFlip ? 620 : 720;
+    this.voice({ freq: f, slideTo: f * 1.3, dur: 0.05, type: 'sine', vol: 0.035, lowpass: 2200 });
+    this.voice({ freq: f * 1.25, slideTo: f * 1.55, dur: 0.045, type: 'sine', vol: 0.025, delay: 0.07, lowpass: 2200 });
+    this.noiseV({ dur: 0.02, vol: 0.015, type: 'bandpass', freq: 1500, q: 2 });
+  }
+
+  /** #12 victory — proud fanfare "ta-ta-ta-TAAAA!". */
+  win(): void {
+    if (this.file('victory', 0.95)) return;
+    const notes: Array<[number, number, number]> = [
+      [67, 0, 0.13],
+      [67, 0.15, 0.13],
+      [67, 0.3, 0.13],
+      [72, 0.45, 1.2],
+    ];
+    for (const [n, d, len] of notes) {
+      this.brass(midi(n), len, 0.13, d, 0.6);
+      this.brass(midi(n - 5), len, 0.06, d, 0.6);
+      this.bell(midi(n + 12), Math.min(0.6, len), 0.05, d);
+    }
+    // closing chord + bass
+    for (const n of [64, 67, 72]) this.brass(midi(n), 1.1, 0.05, 0.47, 0.6);
+    this.voice({ freq: midi(48), dur: 0.15, type: 'triangle', vol: 0.22, delay: 0 });
+    this.voice({ freq: midi(43), dur: 0.15, type: 'triangle', vol: 0.22, delay: 0.3 });
+    this.voice({ freq: midi(36), dur: 1.2, type: 'triangle', vol: 0.26, delay: 0.45, hold: 0.5 });
+    this.noiseV({ dur: 1.0, vol: 0.12, type: 'highpass', freq: 6000, q: 0.6, delay: 0.45, attack: 0.01 });
+  }
+
+  /** #13 gameover — classic descending "tee-tuu-tuu-tuuuuu" wah-wah. */
+  lose(): void {
+    if (this.file('gameover', 0.9)) return;
+    const notes: Array<[number, number, number]> = [
+      [71, 0, 0.2],
+      [70, 0.24, 0.2],
+      [69, 0.48, 0.2],
+      [68, 0.72, 1.1],
+    ];
+    for (const [n, d, len] of notes) {
+      const long = len > 0.5;
+      this.voice({
+        freq: midi(n),
+        slideTo: long ? midi(n - 1) : undefined,
+        dur: len,
+        type: 'square',
+        vol: 0.07,
+        delay: d,
+        attack: 0.01,
+        hold: 0.5,
+        lowpass: 1800,
+        vibrato: long ? [5.5, 9] : undefined,
+      });
+      this.voice({ freq: midi(n - 12), dur: len, type: 'triangle', vol: 0.12, delay: d, hold: 0.5, vibrato: long ? [5.5, 4] : undefined });
+    }
+  }
+
+  /** #14 item_get — single crisp "PING!". */
+  itemGet(): void {
+    if (this.file('item_get', 0.85)) return;
+    this.voice({ freq: 1900, slideTo: 2000, slideAt: 0.15, dur: 0.16, type: 'sine', vol: 0.2, attack: 0.002 });
+    this.voice({ freq: 3950, dur: 0.1, type: 'sine', vol: 0.06, attack: 0.002 });
+    this.voice({ freq: 5900, dur: 0.05, type: 'triangle', vol: 0.025, attack: 0.001 });
+  }
+
+  // ---- Phase 2 lunge telegraph ------------------------------------------------------
+  /** Wind-up warning: a sharp rising angry squawk + a red-alert ping. */
+  chickenWarn(): void {
+    this.chickenSyllable(520, 1050, 0.24, 0.15, 0, 30);
+    this.voice({ freq: 1320, dur: 0.09, type: 'triangle', vol: 0.09, delay: 0.02 });
+    this.voice({ freq: 1760, dur: 0.12, type: 'triangle', vol: 0.08, delay: 0.12 });
+  }
+
+  /** Lunge dash whoosh. */
+  lungeWhoosh(): void {
+    this.noiseV({ dur: 0.35, vol: 0.28, type: 'bandpass', freq: 500, freqTo: 2600, q: 1.6, attack: 0.03 });
+    this.noiseV({ dur: 0.08, vol: 0.12, type: 'lowpass', freq: 500, q: 1 });
+  }
+
+  /** Dazed: thud into the dirt + little tweety birds circling. */
+  dizzy(): void {
+    this.voice({ freq: 140, slideTo: 60, dur: 0.18, type: 'sine', vol: 0.25 });
+    this.noiseV({ dur: 0.12, vol: 0.2, type: 'lowpass', freq: 800, q: 0.8 });
+    for (let i = 0; i < 4; i++) {
+      const f = i % 2 ? 1900 : 1500;
+      this.voice({ freq: f, slideTo: f * 1.25, dur: 0.09, type: 'sine', vol: 0.05, delay: 0.15 + i * 0.13 });
+    }
+  }
+
+  // ---- other game sounds (synth only) -----------------------------------------------
   /** Soft "you're safe" pop (HIDDEN badge). */
   pop(): void {
     this.tone(520, 0.09, 'sine', 0.16, 1040);
@@ -208,14 +796,6 @@ class Sfx {
     this.tone(340, 0.14, 'square', 0.1, 70);
     this.noise(0.12, 0.3, 'lowpass', 600, 2);
     this.tone(150, 0.1, 'sawtooth', 0.07, 90, 0.08);
-  }
-
-  /** Bright crit "ting!" for a weapon result. */
-  critTing(): void {
-    this.tone(2637, 0.4, 'sine', 0.14);
-    this.tone(3520, 0.35, 'sine', 0.08, undefined, 0.04);
-    this.tone(5274, 0.2, 'triangle', 0.04, undefined, 0.02);
-    this.noise(0.12, 0.15, 'highpass', 7000, 0.7);
   }
 
   /** Mind-control aura breaking apart. */
@@ -249,14 +829,6 @@ class Sfx {
     this.tone(880, 0.12, 'triangle', 0.12, 1320, 0.12);
   }
 
-  cluck(): void {
-    for (let i = 0; i < 3; i++) {
-      const f = 650 + Math.random() * 200;
-      this.tone(f, 0.08, 'square', 0.12, f * 0.6, i * 0.11);
-    }
-    this.tone(1100, 0.25, 'sawtooth', 0.07, 600, 0.36);
-  }
-
   alert(): void {
     this.tone(880, 0.12, 'triangle', 0.22);
     this.tone(1320, 0.18, 'triangle', 0.2, undefined, 0.1);
@@ -271,17 +843,12 @@ class Sfx {
     this.tone(300, 0.6, 'sawtooth', 0.06, 900);
   }
 
-  spray(): void {
-    this.noise(1.3, 0.28, 'highpass', 4000, 0.5, 0, 0.05);
-    this.noise(1.2, 0.12, 'bandpass', 7000, 2, 0.05, 0.1);
-  }
-
   hurt(): void {
     this.tone(420, 0.15, 'square', 0.12, 200);
   }
 
   grabbed(): void {
-    this.tone(700, 0.3, 'sawtooth', 0.12, 1200);
+    this.squawk();
     this.noise(0.2, 0.25, 'bandpass', 1200, 2);
   }
 
@@ -317,33 +884,11 @@ class Sfx {
     this.tone(600 + i * 90, 0.04, 'square', 0.05);
   }
 
-  /** Gacha: weapon crafted fanfare. */
-  weapon(): void {
-    [659, 784, 988, 1319].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.16, undefined, i * 0.07));
-    for (let i = 0; i < 6; i++) this.tone(2000 + Math.random() * 1500, 0.12, 'sine', 0.06, undefined, 0.3 + i * 0.04);
-  }
-
   /** Chicken purified: happy cluck + chime. */
   cure(): void {
     this.noise(0.2, 0.25, 'highpass', 3000, 0.7);
     [784, 988, 1175].forEach((f, i) => this.tone(f, 0.18, 'sine', 0.16, undefined, i * 0.06));
     for (let i = 0; i < 2; i++) this.tone(900, 0.07, 'square', 0.08, 1300, 0.25 + i * 0.1);
-  }
-
-  punch(heavy = false): void {
-    this.noise(heavy ? 0.16 : 0.09, heavy ? 0.6 : 0.4, 'lowpass', heavy ? 1100 : 1600, 1);
-    this.tone(heavy ? 140 : 190, heavy ? 0.16 : 0.08, 'square', heavy ? 0.18 : 0.12, 60);
-    if (heavy) this.tone(1600, 0.08, 'triangle', 0.08, 900, 0.02);
-  }
-
-  /** Heavy cartoon "BONK!" — spiked bat landing on a chicken (deep thump + wooden crack + boing). */
-  bonk(): void {
-    this.tone(210, 0.28, 'sine', 0.42, 48);
-    this.tone(120, 0.18, 'square', 0.14, 55);
-    this.noise(0.05, 0.6, 'bandpass', 1300, 2.5);
-    this.noise(0.18, 0.4, 'lowpass', 900, 0.8, 0.005);
-    this.tone(720, 0.12, 'triangle', 0.1, 330, 0.01);
-    this.tone(330, 0.22, 'sine', 0.08, 520, 0.06); // springy boing tail
   }
 
   whiff(): void {
@@ -359,12 +904,6 @@ class Sfx {
     this.tone(110, 0.9, 'sawtooth', 0.14, 70);
     this.tone(166, 0.9, 'sawtooth', 0.1, 90, 0.05);
     for (let i = 0; i < 6; i++) this.tone(400 + i * 120, 0.06, 'square', 0.04, undefined, 0.5 + i * 0.05);
-  }
-
-  /** Golden transformation shimmer. */
-  transform(): void {
-    for (let i = 0; i < 10; i++) this.tone(800 + i * 140, 0.25, 'sine', 0.07, undefined, i * 0.05);
-    this.noise(0.6, 0.12, 'highpass', 5000, 0.5, 0, 0.2);
   }
 
   escape(): void {
@@ -383,18 +922,8 @@ class Sfx {
     [660, 880, 1100].forEach((f, i) => this.tone(f, 0.12, 'sine', 0.15, undefined, 0.08 + i * 0.07));
   }
 
-  win(): void {
-    const notes = [523, 659, 784, 1047, 1319, 1568];
-    notes.forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.18, undefined, i * 0.14));
-    notes.forEach((f, i) => this.tone(f * 0.5, 0.6, 'sine', 0.1, undefined, i * 0.14 + 0.05));
-  }
-
   sparkle(): void {
     for (let i = 0; i < 5; i++) this.tone(1500 + Math.random() * 1500, 0.15, 'sine', 0.07, undefined, i * 0.05);
-  }
-
-  lose(): void {
-    [392, 349, 311, 262].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.18, f * 0.97, i * 0.22));
   }
 
   click(): void {
@@ -405,7 +934,7 @@ class Sfx {
     this.tone(1200, 0.04, 'square', 0.05);
   }
 
-  // ---- BGM -----------------------------------------------------------------
+  // ---- BGM (#1-#3) -------------------------------------------------------------------
   /** Switch background music (fades out the old track first). 0 = stop. */
   setMusic(t: MusicTrack): void {
     if (!this.ctx || !this.musicBus) return;
@@ -434,22 +963,56 @@ class Sfx {
     return this.ducked ? 0.12 : 0.34;
   }
 
+  private stopMusicSrc(): void {
+    if (!this.musicSrc) return;
+    try {
+      this.musicSrc.stop();
+    } catch {
+      /* already stopped */
+    }
+    this.musicSrc.disconnect();
+    this.musicSrc = null;
+  }
+
   private startTrack(t: MusicTrack): void {
-    if (!this.ctx || !this.musicBus) return;
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    this.stopMusicSrc();
     this.track = t;
     this.pendingTrack = null;
     this.step = 0;
-    this.nextStep = this.ctx.currentTime + 0.08;
-    if (t !== 0) this.musicBus.gain.setTargetAtTime(this.musicLevel(), this.ctx.currentTime, 0.25);
+    this.nextStep = ctx.currentTime + 0.08;
+    this.musicFromFile = false;
+    this.birdTimer = 3 + Math.random() * 3;
+    this.roosterTimer = 5 + Math.random() * 5;
+    if (t === 0) return;
+    const buf = this.buffers.get(BGM_KEY[t]);
+    if (buf) {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(this.musicBus);
+      src.start(ctx.currentTime + 0.02);
+      this.musicSrc = src;
+      this.musicFromFile = true;
+    }
+    this.musicBus.gain.cancelScheduledValues(ctx.currentTime);
+    this.musicBus.gain.setTargetAtTime(this.musicLevel(), ctx.currentTime, 0.25);
   }
 
-  /** Lookahead step sequencer; call every frame. */
+  /** Lookahead step sequencer (synth fallback); call every frame. */
   updateMusic(): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus) return;
     const now = ctx.currentTime;
     if (this.pendingTrack !== null && now >= this.switchAt) this.startTrack(this.pendingTrack);
     if (this.track === 0) return;
+    // a BGM file finished loading after the synth version started: switch over to the real track
+    if (!this.musicFromFile && this.pendingTrack === null && this.buffers.has(BGM_KEY[this.track])) {
+      this.startTrack(this.track);
+      return;
+    }
+    if (this.musicFromFile) return;
     const def = TRACKS[this.track];
     const stepDur = 60 / def.bpm / 4;
     // tab was hidden / frame hitch: don't fire a backlog of notes
@@ -463,33 +1026,86 @@ class Sfx {
 
   private playStep(d: TrackDef, step: number, t: number, sd: number): void {
     const b = d.bass[step % d.bass.length];
-    if (b) this.mNote(t, midi(b), sd * d.bassLen, d.bassType, d.bassVol, 600);
-    const l = d.lead[step % d.lead.length];
-    if (l) this.mNote(t, midi(l), sd * d.leadLen, d.leadType, d.leadVol, 3200);
+    if (b) this.mNote(t, midi(b), sd * d.bassLen, d.bassType, d.bassVol, d.bassCutoff);
+    const li = step % d.lead.length;
+    const l = d.lead[li];
+    if (l) {
+      const len = sd * d.leadLens[li] * 0.92;
+      this.mNote(t, midi(l), len, d.leadType, d.leadVol, d.leadCutoff, len > 0.35 ? d.leadVibrato : 0);
+    }
+    if (d.arp.length) {
+      const a = d.arp[step % d.arp.length];
+      if (a) this.mNote(t, midi(a + 12), sd * 0.8, d.arpType, d.arpVol, 3800);
+    }
     const i = step % 16;
+    if (i === 0 && d.pad.length && d.padVol > 0) {
+      const chord = d.pad[Math.floor(step / 16) % d.pad.length];
+      for (const n of chord) this.mPad(t, midi(n), sd * 16, d.padType, d.padVol, d.padCutoff);
+    }
+    if (i === 0 && d.crashEvery > 0 && Math.floor(step / 16) % d.crashEvery === 0) {
+      this.mNoise(t, 0.9, 0.09, 'highpass', 5000, 0.5);
+    }
     const k = d.kick[i];
     if (k !== '.') this.mKick(t, k === 'x' ? 0.5 : 0.22);
     const sn = d.snare[i];
-    if (sn !== '.') this.mNoise(t, 0.12, sn === 'x' ? 0.32 : 0.16, 'bandpass', 1800, 0.9);
+    if (sn !== '.') {
+      this.mNoise(t, 0.12, sn === 'x' ? 0.3 : 0.14, 'bandpass', 1800, 0.9);
+      if (sn === 'x') this.mNote(t, 190, 0.07, 'triangle', 0.1, 2000);
+    }
     const h = d.hat[i];
     if (h !== '.') this.mNoise(t, 0.03, h === 'x' ? 0.12 : 0.06, 'highpass', 7500, 0.8);
   }
 
-  private mNote(t: number, freq: number, dur: number, type: OscillatorType, vol: number, cutoff: number): void {
+  private mNote(t: number, freq: number, dur: number, type: OscillatorType, vol: number, cutoff: number, vibCents = 0): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     const f = ctx.createBiquadFilter();
     const g = ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
+    if (vibCents > 0) {
+      // delayed vibrato for a warm "whistled" sustain
+      const lfo = ctx.createOscillator();
+      const lg = ctx.createGain();
+      lfo.frequency.value = 5.2;
+      lg.gain.setValueAtTime(0, t);
+      lg.gain.linearRampToValueAtTime(vibCents, t + Math.min(0.3, dur * 0.5));
+      lfo.connect(lg).connect(o.detune);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
+    }
     f.type = 'lowpass';
     f.frequency.value = cutoff;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.setValueAtTime(vol, t + Math.max(0.01, dur * 0.4));
     g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.04, dur));
     o.connect(f).connect(g).connect(this.musicBus!);
     o.start(t);
     o.stop(t + dur + 0.05);
+  }
+
+  /** Slow-attack sustained chord tone (two slightly detuned oscillators). */
+  private mPad(t: number, freq: number, dur: number, type: OscillatorType, vol: number, cutoff: number): void {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = cutoff;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.35, dur * 0.3));
+    g.gain.setValueAtTime(vol, t + dur * 0.75);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    f.connect(g).connect(this.musicBus!);
+    for (const det of [-6, 6]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      o.detune.value = det;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
   }
 
   private mKick(t: number, vol: number): void {
@@ -521,18 +1137,86 @@ class Sfx {
     g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f).connect(g).connect(this.musicBus!);
-    src.start(t, Math.random() * 0.5);
+    src.start(t, Math.random() * 0.8);
     src.stop(t + dur + 0.05);
   }
 
-  /** Occasional bird chirps for cozy ambience. */
+  // ---- ambience ------------------------------------------------------------------------
+  /**
+   * Farm ambience layered on the synth BGM: occasional rooster crows + soft bird song in Phase 1,
+   * the odd bird in Phase 2. Skipped while a real BGM file is playing (it carries its own ambience).
+   */
   ambient(dt: number): void {
-    this.ambientTimer -= dt;
-    if (this.ambientTimer > 0) return;
-    this.ambientTimer = 4 + Math.random() * 6;
-    const base = 2200 + Math.random() * 1200;
-    const n = 2 + Math.floor(Math.random() * 3);
-    for (let i = 0; i < n; i++) this.tone(base, 0.07, 'sine', 0.035, base * 1.3, i * 0.11);
+    if (!this.ctx || !this.musicBus || this.track === 0 || this.musicFromFile || this.track === 3) return;
+    this.birdTimer -= dt;
+    if (this.birdTimer <= 0) {
+      this.birdTimer = this.track === 1 ? 5 + Math.random() * 7 : 9 + Math.random() * 9;
+      this.birdSong();
+    }
+    if (this.track === 1) {
+      this.roosterTimer -= dt;
+      if (this.roosterTimer <= 0) {
+        this.roosterTimer = 24 + Math.random() * 18;
+        this.roosterCrow();
+      }
+    }
+  }
+
+  /** A short warble of 2-5 chirps (FM-ish sine sweeps), quiet and a little "far away". */
+  private birdSong(): void {
+    const dest = this.musicBus!;
+    const base = 2300 + Math.random() * 1400;
+    const n = 2 + Math.floor(Math.random() * 4);
+    const style = Math.random();
+    for (let i = 0; i < n; i++) {
+      const up = style < 0.5 ? base * 1.35 : base * 0.75;
+      this.voice({
+        freq: base * (1 + (Math.random() - 0.5) * 0.08),
+        slideTo: up,
+        dur: 0.06 + Math.random() * 0.04,
+        vol: 0.06,
+        delay: i * (0.1 + Math.random() * 0.05),
+        attack: 0.01,
+        vibrato: [32, base * 0.04],
+        dest,
+      });
+    }
+  }
+
+  /** "Cock-a-doodle-doo!" — 4 formant-filtered syllables, the last one long with vibrato. */
+  private roosterCrow(): void {
+    const dest = this.musicBus!;
+    const syl: Array<[number, number, number]> = [
+      [0.13, 480, 620],
+      [0.11, 600, 660],
+      [0.15, 660, 760],
+      [0.62, 780, 540],
+    ];
+    let d = 0;
+    for (let i = 0; i < syl.length; i++) {
+      const [dur, f0, f1] = syl[i];
+      const last = i === syl.length - 1;
+      this.voice({
+        freq: f0,
+        slideTo: f1,
+        slideAt: last ? 1 : 0.6,
+        dur,
+        type: 'sawtooth',
+        vol: 0.1,
+        delay: d,
+        attack: 0.02,
+        hold: last ? 0.45 : 0.3,
+        formants: [
+          [1250, 3, 1],
+          [2600, 4, 0.55],
+        ],
+        vibrato: last ? [7, 16] : [26, 10],
+        lowpass: 3600,
+        dest,
+      });
+      this.noiseV({ dur, vol: 0.02, type: 'bandpass', freq: 2200, q: 3, delay: d, attack: 0.02, hold: 0.3, dest });
+      d += dur + 0.035;
+    }
   }
 }
 

@@ -117,11 +117,12 @@ export const CONFIG = {
   },
 
   qte: {
-    duration: 5.5,
-    /** Gauge fill per Spacebar press (gauge is 0..1) — ~24 presses with no decay. */
-    fillPerPress: 0.042,
-    /** Gauge drain per second. */
-    decayPerSec: 0.08,
+    /** ▶ Session 8: a touch more forgiving — ~14-16 frantic presses inside ~5.8 s. */
+    duration: 5.8,
+    /** Gauge fill per Spacebar press (gauge is 0..1) — 14 presses with no decay, ~15 at a normal mash rate. */
+    fillPerPress: 0.075,
+    /** Gauge drain per second (gentler, so a brief pause doesn't undo your progress). */
+    decayPerSec: 0.05,
     knockback: 3.2,
   },
 
@@ -200,7 +201,11 @@ export const CONFIG = {
         { x: -14.2, z: -12 },
       ],
     ],
-    /** Reach (from chicken centre) at which a weapon click cures it. */
+    /**
+     * Reach (from chicken centre) at which a weapon click cures it. Deliberately a bit longer than the
+     * chicken's deadly body contact (lunge.hitRange / chicken.grabRange ≈ 0.85), so swinging at a dazed
+     * chicken from bat range never bumps into its hitbox.
+     */
     cureRange: 2.0,
     cureCooldown: 0.4,
     /** ▶ Weapon hits needed to free ONE mind-controlled chicken (shown as pips over its head). */
@@ -213,6 +218,29 @@ export const CONFIG = {
     hitStagger: 0.5,
     /** A chicken peck/charge in butterfly form is an instant Game Over (one-shot). */
     chickenOneShot: true,
+    /**
+     * ▶ Session 8: Phase 2 mind-controlled chickens attack with a telegraphed straight-line lunge:
+     * wind-up (red ground warning) -> lunge along a locked direction -> dazed recovery if it whiffs.
+     */
+    lunge: {
+      /** A chasing chicken starts its wind-up once the butterfly is this close (and in sight). */
+      triggerRange: 3.4,
+      /** Wind-up (crouch + red warning strip + warning squawk) before the dash. */
+      windupTime: 0.55,
+      /** Aim follows the butterfly during the wind-up, then locks this many seconds before the dash. */
+      lockTime: 0.25,
+      /** Turn rate while still aiming. */
+      aimTurnSpeed: 9,
+      /** Dash speed and total straight-line distance (it never steers mid-dash). */
+      speed: 12,
+      distance: 5,
+      /** Distance (chicken centre -> butterfly) at which the dash connects = one-shot K.O. */
+      hitRange: 0.85,
+      /** Dazed recovery after a whiffed dash — the window to fly in and bonk it. */
+      recoverTime: 1.1,
+      /** Width of the red warning strip on the ground. */
+      warnWidth: 0.95,
+    },
     /** Feeding animation length (s) after each chomp on a cabbage. */
     feedTime: 0.5,
     /**
